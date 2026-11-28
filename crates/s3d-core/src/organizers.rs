@@ -12,7 +12,8 @@ const SEGS: usize = 8;
 
 /// A rounded rectangle centred on the origin, counter-clockwise.
 fn rrect(hx: f32, hy: f32, r: f32) -> Vec<Vec2> {
-    let r = r.clamp(0.02, hx.min(hy) - 0.01);
+    // (not clamp: that panics on a section too small to round)
+    let r = r.max(0.02).min(hx.min(hy) - 0.01).max(0.0);
     let (cx, cy) = (hx - r, hy - r);
     let mut pts = Vec::with_capacity(4 * (SEGS + 1));
     for (k, (sx, sy)) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].into_iter().enumerate() {
@@ -128,11 +129,13 @@ const SNAP_LIP: f32 = 6.0;
 /// The box, with its lid (and hinge pin) laid out next to it, ready to print.
 pub fn enclosure_mesh(e: &Enclosure) -> crate::Result<Mesh> {
     let w = e.wall.max(0.8);
-    let (hx, hy, h) = (e.size.x.max(4.0 * w + 4.0) * 0.5, e.size.y.max(4.0 * w + 4.0) * 0.5, e.size.z.max(e.floor + 4.0));
-    let r = e.radius.clamp(0.1, hx.min(hy) - 0.5);
+    // (max/min, not clamp: odd sizes must not panic)
+    let floor = e.floor.max(0.4);
+    let (hx, hy, h) = (e.size.x.max(4.0 * w + 4.0) * 0.5, e.size.y.max(4.0 * w + 4.0) * 0.5, e.size.z.max(floor + 4.0));
+    let r = e.radius.max(0.1).min(hx.min(hy) - 0.5);
     let c = e.clearance.max(0.05);
     let lt = e.lid_thickness.max(0.8);
-    let floor = e.floor.clamp(0.4, h - 2.0);
+    let floor = floor.min(h - 2.0);
     let (ix, iy, ir) = (hx - w, hy - w, (r - w).max(0.5));
 
     // body: the outside minus the inside (with a snap groove if there's a snap lid)
@@ -442,6 +445,13 @@ mod tests {
             let b = m.bounds();
             assert!((b.max.z - b.min.z - e.size.z).abs() < 0.5, "{lid:?} {:?}", b);
         }
+    }
+
+    #[test]
+    fn odd_sizes_dont_panic() {
+        let _ = loft(&[(0.0, 0.005, 0.005, 1.0), (1.0, 0.005, 0.005, 1.0)]);
+        let e = Enclosure { floor: -10.0, size: Vec3::new(10.0, 10.0, 1.0), radius: -3.0, ..Default::default() };
+        assert!(analyze(&enclosure_mesh(&e).unwrap()).is_watertight());
     }
 
     #[test]

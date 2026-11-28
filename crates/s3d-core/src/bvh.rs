@@ -38,10 +38,8 @@ fn box_dist2(min: Vec3, max: Vec3, p: Vec3) -> f32 {
 
 /// Ray / box slab test: entry distance, if the ray hits before `limit`.
 fn ray_box(min: Vec3, max: Vec3, o: Vec3, inv: Vec3, limit: f32) -> Option<f32> {
-    let t1 = (min - o) * inv;
-    let t2 = (max - o) * inv;
-    let tmin = t1.min(t2).max_element().max(0.0);
-    let tmax = t1.max(t2).min_element();
+    let (tmin, tmax) = crate::mesh::slab(min, max, o, inv);
+    let tmin = tmin.max(0.0);
     (tmax >= tmin && tmin <= limit).then_some(tmin)
 }
 
@@ -318,6 +316,20 @@ mod tests {
             if box_dist2(a.min(b).min(cc), a.max(b).max(cc), c) <= 9.0 {
                 assert!(near.contains(&i));
             }
+        }
+    }
+
+    #[test]
+    fn straight_down_from_a_vertex_hits() {
+        // origin exactly on node box planes (x and y of mesh vertices): no NaN rejects
+        let mut m = crate::primitives::cuboid(Vec3::splat(10.0));
+        let mut top = crate::primitives::cuboid(Vec3::splat(4.0));
+        top.translate(Vec3::new(3.0, 3.0, 20.0));
+        m.append(&top);
+        let bvh = Bvh::build(&m);
+        for p in [Vec3::new(1.0, 1.0, 17.0), Vec3::new(5.0, 2.0, 17.0), Vec3::new(-5.0, 1.0, 17.0)] {
+            let (t, _) = bvh.ray_cast_where(&m, p, -Vec3::Z, |_| true).unwrap();
+            assert!((t - 12.0).abs() < 1e-4, "{p} {t}");
         }
     }
 

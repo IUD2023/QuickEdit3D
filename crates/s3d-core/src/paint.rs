@@ -238,98 +238,171 @@ pub fn refine_where(m: &Mesh, sel: &[bool], max_edge: f32, max_triangles: usize)
     (out, tags.iter().map(|t| t >> 32 == 1).collect())
 }
 
+/// The triangles around some vertices (the ones on wanted triangles, where all the splits
+/// and flips happen), kept in step as triangles change, so each pass works only there.
+struct Around {
+    tracked: Vec<bool>,
+    tris: Vec<Vec<u32>>,
+}
+
+impl Around {
+    fn add(&mut self, t: [u32; 3], i: u32) {
+        for v in t {
+            if self.tracked[v as usize] {
+                self.tris[v as usize].push(i);
+            }
+        }
+    }
+    fn remove(&mut self, t: [u32; 3], i: u32) {
+        for v in t {
+            if self.tracked[v as usize] {
+                let l = &mut self.tris[v as usize];
+                if let Some(p) = l.iter().position(|&x| x == i) {
+                    l.swap_remove(p);
+                }
+            }
+        }
+    }
+    /// Triangles using edge a–b, in index order; None if neither end is tracked.
+    fn on_edge(&self, tris: &[[u32; 3]], a: u32, b: u32) -> Option<Vec<u32>> {
+        let (v, w) = if self.tracked[a as usize] {
+            (a, b)
+        } else if self.tracked[b as usize] {
+            (b, a)
+        } else {
+            return None;
+        };
+        let mut out: Vec<u32> = self.tris[v as usize].iter().copied().filter(|&f| tris[f as usize].contains(&w)).collect();
+        out.sort_unstable();
+        Some(out)
+    }
+}
+
 fn refine_impl(m: &Mesh, mut tags: Vec<u64>, wants: impl Fn(u64) -> bool, max_edge: f32, max_triangles: usize) -> (Mesh, Vec<u64>) {
     let mut cur = m.clone();
     cur.paint.clear();
+    let l2 = max_edge * max_edge;
+    // only wanted triangles that are new or changed can still have a long edge
+    let mut active: Vec<u32> = (0..cur.triangles.len() as u32).filter(|&i| wants(tags[i as usize])).collect();
+    if active.is_empty() {
+        return (cur, tags);
+    }
+    let mut around = Around { tracked: vec![false; cur.positions.len()], tris: vec![vec![]; cur.positions.len()] };
+    for &i in &active {
+        for v in cur.triangles[i as usize] {
+            around.tracked[v as usize] = true;
+        }
+    }
+    for (i, t) in cur.triangles.iter().enumerate() {
+        around.add(*t, i as u32);
+    }
     for _ in 0..40 {
-        let l2 = max_edge * max_edge;
         // longest-edge bisection: each triangle asks for its longest edge to be split
         // (its neighbour then splits that edge too), which keeps slivers from multiplying
-        let mut mids: HashMap<(u32, u32), u32> = HashMap::new();
-        for (i, t) in cur.triangles.iter().enumerate() {
-            if !wants(tags[i]) {
-                continue;
-            }
+        let mut keys: Vec<(u32, u32)> = vec![];
+        for &i in &active {
+            let t = cur.triangles[i as usize];
             let len = |k: usize| cur.positions[t[k] as usize].distance_squared(cur.positions[t[(k + 1) % 3] as usize]);
             let k = (0..3).max_by(|a, b| len(*a).total_cmp(&len(*b))).unwrap();
             if len(k) > l2 {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
-                mids.entry((a.min(b), a.max(b))).or_insert(0);
+                keys.push((a.min(b), a.max(b)));
             }
         }
-        if mids.is_empty() || cur.triangles.len() + mids.len() * 2 > max_triangles {
+        keys.sort_unstable();
+        keys.dedup();
+        if keys.is_empty() || cur.triangles.len() + keys.len() * 2 > max_triangles {
             break;
         }
-        let mut keys: Vec<(u32, u32)> = mids.keys().copied().collect();
-        keys.sort_unstable();
-        for k in keys {
+        let mut mids: HashMap<(u32, u32), u32> = HashMap::with_capacity(keys.len());
+        let mut hit: Vec<u32> = vec![];
+        for &k in &keys {
             let p = (cur.positions[k.0 as usize] + cur.positions[k.1 as usize]) * 0.5;
             cur.positions.push(p);
+            around.tracked.push(true);
+            around.tris.push(vec![]);
             mids.insert(k, (cur.positions.len() - 1) as u32);
+            // (the ends of a wanted triangle's edges are always tracked)
+            hit.extend(around.on_edge(&cur.triangles, k.0, k.1).unwrap_or_default());
         }
-        let mut tris = Vec::with_capacity(cur.triangles.len() * 2);
-        let mut new_tags = Vec::with_capacity(cur.triangles.len() * 2);
-        for (i, t) in cur.triangles.iter().enumerate() {
+        hit.sort_unstable();
+        hit.dedup();
+        let mut changed: Vec<u32> = Vec::with_capacity(hit.len() * 3);
+        for f in hit {
+            let t = cur.triangles[f as usize];
             let mid = |k: usize| {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
                 mids.get(&(a.min(b), a.max(b))).copied()
             };
             let ms = [mid(0), mid(1), mid(2)];
             let n = ms.iter().flatten().count();
-            let before = tris.len();
-            match n {
-                0 => tris.push(*t),
+            let kids: Vec<[u32; 3]> = match n {
+                0 => continue,
                 3 => {
                     let (m0, m1, m2) = (ms[0].unwrap(), ms[1].unwrap(), ms[2].unwrap());
-                    tris.extend([[t[0], m0, m2], [m0, t[1], m1], [m2, m1, t[2]], [m0, m1, m2]]);
+                    vec![[t[0], m0, m2], [m0, t[1], m1], [m2, m1, t[2]], [m0, m1, m2]]
                 }
                 1 => {
                     // rotate so the split edge is t[r]–t[r+1]
                     let r = ms.iter().position(|x| x.is_some()).unwrap();
                     let (a, b, c, m) = (t[r], t[(r + 1) % 3], t[(r + 2) % 3], ms[r].unwrap());
-                    tris.extend([[a, m, c], [m, b, c]]);
+                    vec![[a, m, c], [m, b, c]]
                 }
                 _ => {
                     // two split edges: the unsplit one is t[r]–t[r+1]
                     let r = ms.iter().position(|x| x.is_none()).unwrap();
                     let (a, b, c) = (t[r], t[(r + 1) % 3], t[(r + 2) % 3]);
                     let (mbc, mca) = (ms[(r + 1) % 3].unwrap(), ms[(r + 2) % 3].unwrap());
-                    tris.extend([[a, b, mbc], [a, mbc, mca], [mca, mbc, c]]);
+                    vec![[a, b, mbc], [a, mbc, mca], [mca, mbc, c]]
                 }
+            };
+            // the first child takes the parent's place, the others go at the end
+            around.remove(t, f);
+            cur.triangles[f as usize] = kids[0];
+            around.add(kids[0], f);
+            changed.push(f);
+            for &k in &kids[1..] {
+                let j = cur.triangles.len() as u32;
+                cur.triangles.push(k);
+                tags.push(tags[f as usize]);
+                around.add(k, j);
+                changed.push(j);
             }
-            new_tags.extend(std::iter::repeat_n(tags[i], tris.len() - before));
         }
-        cur.triangles = tris;
-        tags = new_tags;
         for _ in 0..4 {
-            if flip_pass(&mut cur, &tags) == 0 {
+            let flipped = flip_pass(&mut cur, &tags, &mut around, &changed);
+            if flipped.is_empty() {
                 break;
             }
+            changed.extend(flipped);
+            changed.sort_unstable();
+            changed.dedup();
         }
+        active = changed.into_iter().filter(|&i| wants(tags[i as usize])).collect();
     }
     (cur, tags)
 }
 
 /// One sweep of Delaunay edge flips between coplanar triangles with the same tag (keeps
-/// the shape exactly, makes splitting produce well-shaped triangles instead of needles).
-fn flip_pass(m: &mut Mesh, tags: &[u64]) -> usize {
-    let mut edges: HashMap<(u32, u32), (usize, usize, u8)> = HashMap::with_capacity(m.triangles.len() * 2);
-    for (i, t) in m.triangles.iter().enumerate() {
-        for k in 0..3 {
-            let (a, b) = (t[k], t[(k + 1) % 3]);
-            let e = edges.entry((a.min(b), a.max(b))).or_insert((i, usize::MAX, 0));
-            if e.2 == 1 {
-                e.1 = i;
-            }
-            e.2 += 1;
-        }
-    }
-    let mut touched = vec![false; m.triangles.len()];
-    let mut flips = 0;
-    let keys: Vec<(u32, u32)> = edges.iter().filter(|(_, e)| e.2 == 2).map(|(k, _)| *k).collect();
+/// the shape exactly, makes splitting produce well-shaped triangles instead of needles),
+/// over the edges of triangles `cand`. Returns the triangles flipped.
+fn flip_pass(m: &mut Mesh, tags: &[u64], around: &mut Around, cand: &[u32]) -> Vec<u32> {
+    let mut keys: Vec<(u32, u32)> = cand
+        .iter()
+        .flat_map(|&i| {
+            let t = m.triangles[i as usize];
+            (0..3).map(move |k| (t[k].min(t[(k + 1) % 3]), t[k].max(t[(k + 1) % 3])))
+        })
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let mut touched: std::collections::HashSet<u32> = Default::default();
+    let mut out = vec![];
     for key in keys {
-        let (t1, t2, _) = edges[&key];
-        if touched[t1] || touched[t2] || tags[t1] != tags[t2] {
+        let Some(on) = around.on_edge(&m.triangles, key.0, key.1) else { continue };
+        let [t1, t2] = on[..] else { continue };
+        let (t1, t2) = (t1 as usize, t2 as usize);
+        if touched.contains(&(t1 as u32)) || touched.contains(&(t2 as u32)) || tags[t1] != tags[t2] {
             continue;
         }
         // t1 = (a, b, c) with a→b along the edge; t2 has b→a and apex d
@@ -338,7 +411,8 @@ fn flip_pass(m: &mut Mesh, tags: &[u64]) -> usize {
         let (a, b, c) = (tr1[k], tr1[(k + 1) % 3], tr1[(k + 2) % 3]);
         let tr2 = m.triangles[t2];
         let Some(&d) = tr2.iter().find(|&&v| v != a && v != b) else { continue };
-        if c == d || edges.contains_key(&(c.min(d), c.max(d))) {
+        // the new edge must not exist yet (unknown if neither end is tracked: leave it)
+        if c == d || around.on_edge(&m.triangles, c, d).is_none_or(|v| !v.is_empty()) {
             continue;
         }
         let p = |v: u32| m.positions[v as usize];
@@ -358,13 +432,17 @@ fn flip_pass(m: &mut Mesh, tags: &[u64]) -> usize {
         if nf(f1).dot(n1) <= 0.0 || nf(f2).dot(n1) <= 0.0 {
             continue;
         }
+        around.remove(tr1, t1 as u32);
+        around.remove(tr2, t2 as u32);
         m.triangles[t1] = f1;
         m.triangles[t2] = f2;
-        touched[t1] = true;
-        touched[t2] = true;
-        flips += 1;
+        around.add(f1, t1 as u32);
+        around.add(f2, t2 as u32);
+        touched.insert(t1 as u32);
+        touched.insert(t2 as u32);
+        out.extend([t1 as u32, t2 as u32]);
     }
-    flips
+    out
 }
 
 /// Carry paint from `from` over to `to` (the same object after an edit that rebuilt the
@@ -529,6 +607,33 @@ mod tests {
             })
             .sum();
         assert!((painted_area - 50.0).abs() < 1e-3, "{painted_area}");
+    }
+
+    #[test]
+    fn refine_where_stays_local() {
+        // a big mesh, a small selection: only the area around it changes, and it stays closed
+        let m = crate::primitives::sphere(10.0, 512, 256);
+        let n = m.triangles.len();
+        let c = Vec3::new(0.0, 0.0, 10.0);
+        let sel: Vec<bool> = (0..n).map(|i| m.tri(i).iter().all(|p| p.distance(c) < 1.5)).collect();
+        let picked = sel.iter().filter(|&&s| s).count();
+        assert!(picked > 10);
+        let (r, rsel) = refine_where(&m, &sel, 0.02, 10_000_000);
+        assert!(r.triangles.len() > n + picked * 2, "{n} {picked} {}", r.triangles.len());
+        assert_eq!(rsel.len(), r.triangles.len());
+        assert!(analyze(&r).is_watertight());
+        assert!((r.volume() - m.volume()).abs() < 1e-3 * m.volume());
+        // triangles away from it are untouched
+        for i in (0..n).step_by(101) {
+            if m.tri(i).iter().all(|p| p.distance(c) > 3.0) {
+                assert_eq!(r.triangles[i], m.triangles[i]);
+            }
+        }
+        // every selected piece is small now
+        for i in (0..r.triangles.len()).filter(|&i| rsel[i]) {
+            let [a, b, cc] = r.tri(i);
+            assert!(a.distance(b).max(b.distance(cc)).max(cc.distance(a)) <= 0.02 + 1e-4);
+        }
     }
 
     #[test]

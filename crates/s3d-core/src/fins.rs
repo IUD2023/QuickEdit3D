@@ -386,7 +386,8 @@ pub fn support_fins(m: &Mesh, o: &FinOptions, progress: &Progress) -> Result<(Me
         let step = ((umax - umin) / 400.0).clamp(0.1, 0.5);
         let samples = ((umax - umin) / step).ceil() as usize + 1;
         let mut made = 0;
-        for w in rows {
+        'rows: for w in rows {
+            progress.check()?;
             let half = (o.top * 0.5).min((row_step - gap.max(0.3)) * 0.5).min((w - wmin).min(wmax - w) - gap);
             let half = if half >= t * 0.5 + 0.2 { half } else { t * 0.5 };
             let ceil_at = |xy: Vec2| cbvh.ray_cast_where(&ceiling, Vec3::new(xy.x, xy.y, low), Vec3::Z, |_| true).map(|h| low + h.0);
@@ -430,6 +431,8 @@ pub fn support_fins(m: &Mesh, o: &FinOptions, progress: &Progress) -> Result<(Me
             }
             runs.push(cur);
             for run in runs {
+                // each fin is a boolean or two: let a cancel through between them
+                progress.check()?;
                 // clear of the ends
                 let run: Vec<(f32, f32, f32)> = {
                     let (a, b) = match (run.first(), run.last()) {
@@ -477,7 +480,7 @@ pub fn support_fins(m: &Mesh, o: &FinOptions, progress: &Progress) -> Result<(Me
                 made += 1;
                 report.fins += 1;
                 if report.fins >= MAX_FINS {
-                    break;
+                    break 'rows;
                 }
             }
         }

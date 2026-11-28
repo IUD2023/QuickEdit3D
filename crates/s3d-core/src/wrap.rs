@@ -147,7 +147,7 @@ impl Bend {
     /// Strip widths for slicing (rounded so they change rarely).
     pub fn steps(&self, size_x: f32, size_y: f32) -> (Option<f32>, Option<f32>) {
         let q = |s: f32| ((s.log2() * 2.0).floor() / 2.0).exp2();
-        let st = |r: f32, size: f32| r.is_finite().then(|| q((r.abs() * 0.06).clamp(0.2, size / 8.0 + 0.2)));
+        let st = |r: f32, size: f32| r.is_finite().then(|| q((r.abs() * 0.06).max(0.2).min(size.max(0.0) / 8.0 + 0.2)));
         (st(self.rx, size_x), st(self.ry, size_y))
     }
 

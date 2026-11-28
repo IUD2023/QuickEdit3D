@@ -56,7 +56,7 @@ fn to_manifold_raw(m: &Mesh) -> Result<Manifold> {
 
 fn from_manifold(r: &Manifold) -> Mesh {
     let positions = r.ps.iter().map(|p| Vec3::new(p.x as f32, p.y as f32, p.z as f32)).collect();
-    let triangles = r.hs.chunks_exact(3).map(|h| [h[0].tail as u32, h[1].tail as u32, h[2].tail as u32]).collect();
+    let triangles = r.hs.as_chunks::<3>().0.iter().map(|h| [h[0].tail as u32, h[1].tail as u32, h[2].tail as u32]).collect();
     let mut m = Mesh::new(positions, triangles);
     m.compact();
     m

@@ -74,7 +74,8 @@ pub(crate) fn boundary_edges(m: &Mesh) -> Vec<(u32, u32)> {
     edge_map(m).into_iter().filter(|(_, v)| v.len() == 1).map(|((lo, hi), v)| if v[0].1 { (lo, hi) } else { (hi, lo) }).collect()
 }
 
-/// Group directed boundary edges into closed loops.
+/// Group directed boundary edges into closed loops. Chains that don't close up (around
+/// non-manifold vertices) are left out.
 pub fn boundary_loops(m: &Mesh) -> Vec<Vec<u32>> {
     let edges = boundary_edges(m);
     let mut next: HashMap<u32, Vec<u32>> = HashMap::new();
@@ -88,9 +89,10 @@ pub fn boundary_loops(m: &Mesh) -> Vec<Vec<u32>> {
         while next.get(&s).is_some_and(|v| !v.is_empty()) {
             let mut lp = vec![s];
             let mut cur = s;
-            loop {
-                let Some(n) = next.get_mut(&cur).and_then(|v| v.pop()) else { break };
+            let mut closed = false;
+            while let Some(n) = next.get_mut(&cur).and_then(|v| v.pop()) {
                 if n == s {
+                    closed = true;
                     break;
                 }
                 lp.push(n);
@@ -99,7 +101,9 @@ pub fn boundary_loops(m: &Mesh) -> Vec<Vec<u32>> {
                     break;
                 }
             }
-            loops.push(lp);
+            if closed {
+                loops.push(lp);
+            }
         }
     }
     loops
@@ -130,7 +134,7 @@ pub fn analyze(m: &Mesh) -> MeshReport {
             (b - a).cross(c - a).length_squared() < 1e-14
         })
         .count();
-    r.components = if m.is_empty() { 0 } else { m.connected_components().len() };
+    r.components = if m.is_empty() { 0 } else { m.component_labels().1 };
     r.volume_mm3 = m.volume();
     r.area_mm2 = m.surface_area();
     r.bounds = (!m.positions.is_empty()).then(|| m.bounds());
@@ -151,6 +155,21 @@ mod tests {
         assert_eq!(r.holes, 1);
         assert_eq!(r.boundary_edges, 4);
         assert!(!r.is_watertight());
+    }
+
+    #[test]
+    fn open_chains_are_not_loops() {
+        // a lone triangle: one closed loop
+        let fin = Mesh::new(vec![Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(1.0, 1.0, 1.0)], vec![[0, 1, 2]]);
+        assert_eq!(boundary_loops(&fin).len(), 1);
+        // two faces on one edge, wound the same way: the boundary edges run 1->2->0 and
+        // 1->3->0, chains that never return to their start
+        let mut bad = fin.clone();
+        bad.triangles.push([0, 1, 3]);
+        assert!(boundary_loops(&bad).is_empty());
+        let mut f = bad.clone();
+        assert_eq!(crate::repair::fill_holes(&mut f, 100), (0, 0));
+        assert_eq!(f.triangles.len(), 2);
     }
 
     #[test]

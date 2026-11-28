@@ -285,7 +285,7 @@ pub fn simplify_with(m: &mut Mesh, opts: SimplifyOptions, progress: &crate::Prog
     let mut iter = 0u32;
     while remaining > opts.target_triangles {
         iter = iter.wrapping_add(1);
-        if iter % 4096 == 0 {
+        if iter.is_multiple_of(4096) {
             progress.check()?;
             progress.set((nt - remaining) as f32 / goal);
         }
@@ -309,6 +309,10 @@ pub fn simplify_with(m: &mut Mesh, opts: SimplifyOptions, progress: &crate::Prog
 
     m.positions = st.pos.iter().map(|p| p.as_vec3()).collect();
     m.triangles = st.tris.iter().zip(&st.tri_alive).filter(|(_, a)| **a).map(|(t, _)| *t).collect();
+    // the surviving triangles keep their paint
+    if m.paint.len() == nt {
+        m.paint = m.paint.iter().zip(&st.tri_alive).filter(|(_, a)| **a).map(|(c, _)| *c).collect();
+    }
     m.compact();
     progress.set(1.0);
     Ok(nt - m.triangles.len())
@@ -342,6 +346,23 @@ mod tests {
         assert!(m.triangles.len() <= 16, "{}", m.triangles.len());
         assert!((m.volume() - 1000.0).abs() < 1e-3);
         assert!(analyze(&m).is_watertight());
+    }
+
+    #[test]
+    fn paint_survives() {
+        let mut m = sphere(10.0, 64, 32);
+        // paint the top half
+        m.paint = (0..m.triangles.len()).map(|i| if m.tri(i)[0].z > 0.5 { 7 } else { 0 }).collect();
+        simplify(&mut m, SimplifyOptions { target_triangles: 500, max_error: 0.0 });
+        assert_eq!(m.paint.len(), m.triangles.len());
+        for i in 0..m.triangles.len() {
+            let z = m.tri(i).iter().map(|p| p.z).sum::<f32>() / 3.0;
+            if z > 3.0 {
+                assert_eq!(m.paint[i], 7);
+            } else if z < -3.0 {
+                assert_eq!(m.paint[i], 0);
+            }
+        }
     }
 
     #[test]
