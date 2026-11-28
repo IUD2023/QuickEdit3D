@@ -165,21 +165,8 @@ fn drop_non_finite(mut o: IoObject) -> IoObject {
 
 /// Keep the triangles `keep(positions, index, triangle)` accepts, with their paint.
 pub(crate) fn retain_tris(m: &mut Mesh, keep: impl Fn(&[glam::Vec3], usize, [u32; 3]) -> bool) {
-    let painted = m.paint.len() == m.triangles.len();
-    let mut k = 0;
-    for i in 0..m.triangles.len() {
-        if keep(&m.positions, i, m.triangles[i]) {
-            m.triangles[k] = m.triangles[i];
-            if painted {
-                m.paint[k] = m.paint[i];
-            }
-            k += 1;
-        }
-    }
-    m.triangles.truncate(k);
-    if painted {
-        m.paint.truncate(k);
-    }
+    let k: Vec<bool> = m.triangles.iter().enumerate().map(|(i, t)| keep(&m.positions, i, *t)).collect();
+    m.retain_triangles(&k);
 }
 
 /// Triangulate polygon `idx` (indices into `positions`) into `out`. Convex polygons are
