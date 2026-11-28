@@ -64,7 +64,7 @@ impl App {
     }
 
     fn add_placed(&mut self, mesh: Mesh, name: String, hole: bool, note: Option<String>, t: Transform, params: Option<s3d_core::primitives::Primitive>) {
-        self.checkpoint(&format!("Add {name}"));
+        self.checkpoint(&trf!("Add {}", name.as_str()));
         let name = self.scene.unique_name(&name);
         let id = self.scene.add_object(name, mesh, t, None);
         if let Some(o) = self.scene.get_mut(id) {
@@ -89,7 +89,7 @@ impl App {
 
     pub fn cancel_placing(&mut self) {
         if self.placing.take().is_some() {
-            self.note("Cancelled");
+            self.note(crate::i18n::tr("Cancelled"));
         }
     }
 }

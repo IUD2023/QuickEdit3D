@@ -4,6 +4,7 @@
 
 use crate::app::{App, JobOutput, Tool};
 use crate::expr::Kind;
+use crate::i18n::tr;
 use crate::ui::num;
 use egui::{Color32, RichText};
 use glam::Vec3;
@@ -63,12 +64,12 @@ impl App {
     pub fn start_paint_tool(&mut self) {
         self.tool = Tool::Paint;
         if self.scene.objects.is_empty() {
-            self.info("Paint: add or open a model first");
+            self.info(tr("Paint: add or open a model first"));
         }
     }
 
     pub fn begin_paint_stroke(&mut self) {
-        self.checkpoint("Paint");
+        self.checkpoint(tr("Paint"));
         self.paint_rt.stroke = true;
         self.paint_rt.last = None;
     }
@@ -146,13 +147,13 @@ impl App {
         if ids.is_empty() {
             return;
         }
-        self.checkpoint("Clear paint");
+        self.checkpoint(tr("Clear paint"));
         for id in ids {
             if let Some(o) = self.scene.get_mut(id) {
                 o.mesh.repaint(|p| p.iter_mut().for_each(|c| *c = 0));
             }
         }
-        self.info("Paint removed");
+        self.info(tr("Paint removed"));
     }
 
     fn paint_targets(&self) -> Vec<ObjectId> {
@@ -176,10 +177,10 @@ impl App {
             })
             .collect();
         if jobs.is_empty() {
-            self.error("Paint on the object first, or select it");
+            self.error(tr("Paint on the object first, or select it"));
             return;
         }
-        self.spawn_job(ctx, "Refining for painting…", move |p| {
+        self.spawn_job(ctx, tr("Refining for painting…"), move |p| {
             let mut out = vec![];
             let (mut before, mut after) = (0, 0);
             for (id, m, e) in jobs {
@@ -192,9 +193,9 @@ impl App {
                 out.push((id, r));
             }
             JobOutput::ReplaceMeshes {
-                label: "Refine for painting".into(),
+                label: tr("Refine for painting").into(),
                 meshes: out,
-                message: format!("Refined for painting: {before} to {after} triangles"),
+                message: trf!("Refined for painting: {} to {} triangles", before, after),
             }
         });
     }
@@ -267,13 +268,13 @@ fn swatch(ui: &mut egui::Ui, c: [u8; 4], selected: bool) -> egui::Response {
 
 /// Right-hand panel for the paint tool.
 pub fn panel(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
-    ui.heading("Paint");
+    ui.heading(tr("Paint"));
     let slots = app.paint_slots();
     let s = &mut app.settings.paint;
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut s.mode, PaintMode::Brush, "Brush").on_hover_text("Drag over the surface");
-        ui.selectable_value(&mut s.mode, PaintMode::Fill, "Fill").on_hover_text("A face or smooth area, up to sharp edges");
-        ui.selectable_value(&mut s.mode, PaintMode::Triangle, "Triangle").on_hover_text("One triangle at a time");
+        ui.selectable_value(&mut s.mode, PaintMode::Brush, tr("Brush")).on_hover_text(tr("Drag over the surface"));
+        ui.selectable_value(&mut s.mode, PaintMode::Fill, tr("Fill")).on_hover_text(tr("A face or smooth area, up to sharp edges"));
+        ui.selectable_value(&mut s.mode, PaintMode::Triangle, tr("Triangle")).on_hover_text(tr("One triangle at a time"));
     });
     // colours: what the scene already uses, then a palette, then any colour
     let mut choices: Vec<[u8; 4]> = slots.iter().map(|c| paint::unpack(*c)).collect();
@@ -300,43 +301,43 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             }
         }
         let mut c32 = Color32::from_rgb(s.color[0], s.color[1], s.color[2]);
-        if ui.color_edit_button_srgba(&mut c32).on_hover_text("Any colour").changed() {
+        if ui.color_edit_button_srgba(&mut c32).on_hover_text(tr("Any colour")).changed() {
             s.color = [c32.r(), c32.g(), c32.b(), 255];
             s.erase = false;
         }
     });
-    ui.checkbox(&mut s.erase, "Eraser (back to the object's colour)");
+    ui.checkbox(&mut s.erase, tr("Eraser (back to the object's colour)"));
     egui::Grid::new("paint_params").num_columns(2).show(ui, |ui| match s.mode {
         PaintMode::Brush => {
-            ui.label("Brush size");
-            ui.add(num(&mut s.radius, Kind::Length).speed(0.05).range(0.1..=200.0).suffix(" mm")).on_hover_text("Radius");
+            ui.label(tr("Brush size"));
+            ui.add(num(&mut s.radius, Kind::Length).speed(0.05).range(0.1..=200.0).suffix(" mm")).on_hover_text(tr("Radius"));
             ui.end_row();
         }
         PaintMode::Fill => {
-            ui.label("Stop at edges over");
+            ui.label(tr("Stop at edges over"));
             ui.add(egui::Slider::new(&mut s.angle, 1.0..=180.0).suffix("°").integer())
-                .on_hover_text("Smaller: just one flat face. 180°: the whole connected part.");
+                .on_hover_text(tr("Smaller: just one flat face. 180°: the whole connected part."));
             ui.end_row();
         }
         PaintMode::Triangle => {}
     });
-    ui.weak("Drag on a model to paint; drag off it (or Alt+drag) to orbit. Ctrl+click picks a colour.");
+    ui.weak(tr("Drag on a model to paint; drag off it (or Alt+drag) to orbit. Ctrl+click picks a colour."));
     ui.horizontal(|ui| {
         if ui
-            .button("Refine")
-            .on_hover_text("Split big triangles of the selected (or hovered) object so the brush can paint finer detail")
+            .button(tr("Refine"))
+            .on_hover_text(tr("Split big triangles of the selected (or hovered) object so the brush can paint finer detail"))
             .clicked()
         {
             app.refine_for_paint(ctx);
         }
-        if ui.button("Clear paint").on_hover_text("Remove all paint from the selected (or hovered) object").clicked() {
+        if ui.button(tr("Clear paint")).on_hover_text(tr("Remove all paint from the selected (or hovered) object")).clicked() {
             app.clear_paint_selected();
         }
     });
     if !slots.is_empty() {
         ui.add_space(4.0);
-        ui.label(RichText::new("Filament slots (3MF)").strong())
-            .on_hover_text("Saved as 3MF, each colour prints with its own filament: Bambu AMS / Orca / PrusaSlicer MMU. Load the same colours into these slots.");
+        ui.label(RichText::new(tr("Filament slots (3MF)")).strong())
+            .on_hover_text(tr("Saved as 3MF, each colour prints with its own filament: Bambu AMS / Orca / PrusaSlicer MMU. Load the same colours into these slots."));
         ui.horizontal_wrapped(|ui| {
             for (i, c) in slots.iter().enumerate() {
                 let c = paint::unpack(*c);
@@ -346,7 +347,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
             }
         });
     }
-    if ui.button("Done").clicked() {
+    if ui.button(tr("Done")).clicked() {
         app.tool = Tool::Select;
     }
     ui.separator();

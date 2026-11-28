@@ -2,6 +2,7 @@
 
 use crate::app::{App, JobOutput, Tool};
 use crate::expr::Kind;
+use crate::i18n::tr;
 use crate::preview::BgTask;
 use crate::ui::num;
 use egui::RichText;
@@ -191,7 +192,7 @@ impl App {
                     self.text_rt.error_key = t.key;
                 }
                 None => {
-                    self.text_rt.error = Some("this font could not be used".into());
+                    self.text_rt.error = Some(tr("this font could not be used").into());
                     self.text_rt.error_key = t.key;
                 }
             }
@@ -214,7 +215,7 @@ impl App {
                 _ => lib.data(i),
             };
             let Some((data, idx)) = data else {
-                self.text_rt.error = Some("can't read this font".into());
+                self.text_rt.error = Some(tr("can't read this font").into());
                 self.text_rt.error_key = key;
                 return;
             };
@@ -285,15 +286,15 @@ impl App {
 
     pub fn add_text_object(&mut self, at: Option<TextHover>) {
         let (Some(base), Some(m)) = (self.text_base().cloned(), self.text_object_matrix_h(at)) else {
-            self.error("Text: nothing to add yet");
+            self.error(tr("Text: nothing to add yet"));
             return;
         };
-        self.checkpoint("Add text");
+        self.checkpoint(tr("Add text"));
         let name: String = self.settings.text.text.lines().next().unwrap_or("Text").chars().take(24).collect();
-        let name = self.scene.unique_name(&format!("Text \"{}\"", name.trim()));
+        let name = self.scene.unique_name(&trf!("Text \"{}\"", name.trim()));
         let id = self.scene.add_world_mesh(name, base.mesh.transformed(&m), None);
         self.selection = vec![id];
-        self.info("Text added — drag it anywhere. Shift+click places more while the text tool is open");
+        self.info(tr("Text added — drag it anywhere. Shift+click places more while the text tool is open"));
     }
 
     /// How the target's surface curves under a shape of half-size `half` placed at
@@ -411,12 +412,12 @@ impl App {
     /// Emboss / engrave at the hovered spot (background boolean).
     pub fn apply_text_on_surface(&mut self, ctx: &egui::Context, hover: TextHover) {
         let Some(base) = self.text_base().cloned() else {
-            self.error("Text: still preparing the letters");
+            self.error(tr("Text: still preparing the letters"));
             return;
         };
         let t = &self.settings.text;
         let (depth, engrave, reach) = (t.depth, t.mode == TextMode::Engrave, t.size * 3.0);
-        let label = if engrave { "Engrave text" } else { "Emboss text" };
+        let label = if engrave { tr("Engrave text") } else { tr("Emboss text") };
         self.apply_on_surface(ctx, hover, &base, depth, engrave, reach, label);
     }
 
@@ -468,14 +469,14 @@ impl App {
         let op = if engrave { BoolOp::Subtract } else { BoolOp::Union };
         let (name, color) = (obj.name.clone(), obj.color);
         self.spawn_job(ctx, format!("{label}…"), move |_p| match csg::boolean_many(&body, &[shape], op) {
-            Ok(m) if m.is_empty() => JobOutput::Error(format!("{label}: the result is empty")),
+            Ok(m) if m.is_empty() => JobOutput::Error(trf!("{}: the result is empty", label)),
             Ok(m) => JobOutput::Replace {
                 label: label.into(),
                 remove: vec![target],
                 add: vec![(name, m, color)],
-                message: format!("{label}: done"),
+                message: trf!("{}: done", label),
             },
-            Err(e) => JobOutput::Error(format!("{label} failed: {e}")),
+            Err(e) => JobOutput::Error(trf!("{} failed: {}", label, e)),
         });
     }
 }
@@ -507,22 +508,22 @@ fn surface_preview(frame: Mat4, depth: f32, engrave: bool) -> Mat4 {
 
 /// Right-hand panel for the text tool.
 pub fn panel(app: &mut App, ui: &mut egui::Ui) {
-    ui.heading("Text");
+    ui.heading(tr("Text"));
     let t = &mut app.settings.text;
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut t.mode, TextMode::Object, "New object").on_hover_text("Separate text object on the plate");
-        ui.selectable_value(&mut t.mode, TextMode::Emboss, "Emboss").on_hover_text("Raised letters joined onto a face");
-        ui.selectable_value(&mut t.mode, TextMode::Engrave, "Engrave").on_hover_text("Letters cut into a face");
+        ui.selectable_value(&mut t.mode, TextMode::Object, tr("New object")).on_hover_text(tr("Separate text object on the plate"));
+        ui.selectable_value(&mut t.mode, TextMode::Emboss, tr("Emboss")).on_hover_text(tr("Raised letters joined onto a face"));
+        ui.selectable_value(&mut t.mode, TextMode::Engrave, tr("Engrave")).on_hover_text(tr("Letters cut into a face"));
     });
-    ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY).hint_text("Type your text"));
+    ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(2).desired_width(f32::INFINITY).hint_text(tr("Type your text")));
 
     // font picker with a search box
     ui.horizontal(|ui| {
-        ui.label("Font");
+        ui.label(tr("Font"));
         match app.text_rt.fonts.clone() {
             None => {
                 ui.spinner();
-                ui.weak("finding fonts…");
+                ui.weak(tr("finding fonts…"));
             }
             Some(lib) => {
                 let filter = &mut app.text_rt.filter;
@@ -531,7 +532,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
                     .height(360.0)
                     .selected_text(t.font.as_str())
                     .show_ui(ui, |ui| {
-                        let r = ui.add(egui::TextEdit::singleline(filter).hint_text("Search fonts…"));
+                        let r = ui.add(egui::TextEdit::singleline(filter).hint_text(tr("Search fonts…")));
                         r.request_focus();
                         let f = filter.to_lowercase();
                         for e in lib.entries.iter().filter(|e| f.is_empty() || e.label.to_lowercase().contains(&f)) {
@@ -545,72 +546,72 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
         }
     });
     egui::Grid::new("text_params").num_columns(2).show(ui, |ui| {
-        ui.label("Letter height");
-        ui.add(num(&mut t.size, Kind::Length).speed(0.1).range(0.5..=1000.0).suffix(" mm")).on_hover_text("Height of capital letters");
+        ui.label(tr("Letter height"));
+        ui.add(num(&mut t.size, Kind::Length).speed(0.1).range(0.5..=1000.0).suffix(" mm")).on_hover_text(tr("Height of capital letters"));
         ui.end_row();
         ui.label(match t.mode {
-            TextMode::Engrave => "Engrave depth",
-            TextMode::Emboss => "Raise by",
-            TextMode::Object => "Thickness",
+            TextMode::Engrave => tr("Engrave depth"),
+            TextMode::Emboss => tr("Raise by"),
+            TextMode::Object => tr("Thickness"),
         });
         ui.add(num(&mut t.depth, Kind::Length).speed(0.05).range(0.1..=500.0).suffix(" mm"));
         ui.end_row();
-        ui.label("Letter spacing");
+        ui.label(tr("Letter spacing"));
         ui.add(num(&mut t.spacing, Kind::Length).speed(0.05).range(-50.0..=200.0).suffix(" mm"));
         ui.end_row();
-        ui.label("Angle");
+        ui.label(tr("Angle"));
         ui.add(num(&mut t.angle, Kind::Angle).speed(1.0).range(-360.0..=360.0).suffix("°"));
         ui.end_row();
         if t.text.contains('\n') {
-            ui.label("Line spacing");
+            ui.label(tr("Line spacing"));
             ui.add(egui::DragValue::new(&mut t.line_spacing).speed(0.01).range(0.5..=3.0).suffix("×"));
             ui.end_row();
-            ui.label("Align");
+            ui.label(tr("Align"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut t.align, 0, "Left");
-                ui.selectable_value(&mut t.align, 1, "Centre");
-                ui.selectable_value(&mut t.align, 2, "Right");
+                ui.selectable_value(&mut t.align, 0, tr("Left"));
+                ui.selectable_value(&mut t.align, 1, tr("Centre"));
+                ui.selectable_value(&mut t.align, 2, tr("Right"));
             });
             ui.end_row();
         }
     });
     let mode = t.mode;
     if mode == TextMode::Object {
-        ui.checkbox(&mut t.standing, "Standing up (reads from the front)");
+        ui.checkbox(&mut t.standing, tr("Standing up (reads from the front)"));
     }
     // status
     if let Some(e) = &app.text_rt.error {
         ui.colored_label(egui::Color32::from_rgb(255, 120, 100), format!("⚠ {e}"));
     } else if let Some(b) = app.text_base() {
         let s = b.mesh.bounds().size();
-        ui.weak(format!("{:.1} × {:.1} mm, {} triangles", s.x, s.y, b.mesh.triangles.len()));
+        ui.weak(trf!("{} × {} mm, {} triangles", format!("{:.1}", s.x), format!("{:.1}", s.y), b.mesh.triangles.len()));
     } else if !app.settings.text.text.trim().is_empty() && app.text_rt.fonts.is_some() {
         ui.horizontal(|ui| {
             ui.spinner();
-            ui.weak("shaping letters…");
+            ui.weak(tr("shaping letters…"));
         });
     }
     ui.add_space(4.0);
     match mode {
         TextMode::Object => {
-            if ui.add_enabled(app.text_base().is_some(), egui::Button::new(RichText::new("Add to plate").strong())).clicked() {
+            if ui.add_enabled(app.text_base().is_some(), egui::Button::new(RichText::new(tr("Add to plate")).strong())).clicked() {
                 app.add_text_object(None);
                 app.tool = crate::app::Tool::Select;
             }
-            ui.weak("…or click the plate or any face to stand it there (Shift+click to place more).");
+            ui.weak(tr("…or click the plate or any face to stand it there (Shift+click to place more)."));
         }
         _ => {
             ui.label(if mode == TextMode::Emboss {
-                "Hover over a face to preview, click to emboss."
+                tr("Hover over a face to preview, click to emboss.")
             } else {
-                "Hover over a face to preview, click to engrave."
+                tr("Hover over a face to preview, click to engrave.")
             });
-            ui.checkbox(&mut app.settings.text.wrap, "Follow curved surfaces")
-                .on_hover_text("Bend the letters around cylinders and spheres");
-            ui.weak("Text reads upright on side faces; on top faces it follows the view.");
+            ui.checkbox(&mut app.settings.text.wrap, tr("Follow curved surfaces"))
+                .on_hover_text(tr("Bend the letters around cylinders and spheres"));
+            ui.weak(tr("Text reads upright on side faces; on top faces it follows the view."));
         }
     }
-    if ui.button("Done").clicked() {
+    if ui.button(tr("Done")).clicked() {
         app.tool = Tool::Select;
     }
     ui.separator();

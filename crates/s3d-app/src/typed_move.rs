@@ -2,6 +2,7 @@
 //! Y), and nudge the selection with the arrow keys.
 
 use crate::app::{App, DragMode, Tool};
+use crate::i18n::tr;
 use egui::{Event, Key};
 use glam::Vec3;
 use s3d_core::{ObjectId, Transform};
@@ -113,7 +114,7 @@ impl App {
             }
             self.commit_drag_move();
             if let Some(l) = self.drag_label.take() {
-                self.note(format!("Moved {}", l.replace('|', "")));
+                self.note(trf!("Moved {}", l.replace('|', "")));
             }
             self.move_typed.clear();
             self.drag = DragMode::Finished;
@@ -126,7 +127,7 @@ impl App {
         let DragMode::Move { start, vertical, .. } = self.drag.clone() else { return };
         let dec = self.settings.decimals;
         let Some(delta) = parse_typed(&self.move_typed, self.move_dir, vertical) else {
-            self.drag_label = Some(format!("Type: {}| mm", self.move_typed));
+            self.drag_label = Some(format!("{} {}| mm", tr("Type:"), self.move_typed));
             return;
         };
         for (id, t0) in &start {
@@ -139,7 +140,7 @@ impl App {
             String::new()
         } else {
             let axis = if vertical { Vec3::Z } else { main_axis(self.move_dir) };
-            format!(" along {}", axis_name(axis))
+            format!(" {}", trf!("along {}", axis_name(axis)))
         };
         self.drag_label =
             Some(format!("{}| mm{along}  (ΔX {:+.*}  ΔY {:+.*}  ΔZ {:+.*})", self.move_typed, dec, delta.x, dec, delta.y, dec, delta.z));
@@ -158,7 +159,7 @@ impl App {
                 ob.transform = *t0;
             }
         }
-        self.checkpoint("Move");
+        self.checkpoint(tr("Move"));
         for (id, t) in now {
             if let Some(ob) = self.scene.get_mut(id) {
                 ob.transform = t;
@@ -174,7 +175,7 @@ impl App {
                     ob.transform = *t0;
                 }
             }
-            self.note("Move cancelled");
+            self.note(tr("Move cancelled"));
         }
         self.move_typed.clear();
         self.drag_label = None;
@@ -227,7 +228,7 @@ impl App {
         }
         // one undo step per burst of nudges
         if self.last_nudge.is_none_or(|t| t.elapsed() > Duration::from_millis(1200)) {
-            self.checkpoint("Nudge");
+            self.checkpoint(tr("Nudge"));
         }
         self.last_nudge = Some(Instant::now());
         let ids: Vec<_> = self.selection.clone();
@@ -239,7 +240,8 @@ impl App {
         self.dirty = true;
         self.edit_gen += 1;
         let dec = self.settings.decimals;
-        self.note(format!("Nudged ΔX {:+.*}  ΔY {:+.*}  ΔZ {:+.*} mm (Shift ×10, Alt ×0.1)", dec, delta.x, dec, delta.y, dec, delta.z));
+        let f = |v: f32| format!("{:+.*}", dec, v);
+        self.note(trf!("Nudged ΔX {}  ΔY {}  ΔZ {} mm (Shift ×10, Alt ×0.1)", f(delta.x), f(delta.y), f(delta.z)));
     }
 }
 
