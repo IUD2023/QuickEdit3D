@@ -7,6 +7,7 @@ use crate::preview::PreviewKind;
 use egui::{Color32, Key, KeyboardShortcut, Modifiers, RichText};
 use glam::Vec3;
 use s3d_core::primitives::Primitive;
+use crate::i18n::{n_, tr};
 
 pub const ACCENT: Color32 = Color32::from_rgb(0, 120, 212);
 const AXIS_COLORS: [Color32; 3] = [Color32::from_rgb(235, 80, 80), Color32::from_rgb(90, 200, 90), Color32::from_rgb(80, 140, 255)];
@@ -18,7 +19,7 @@ pub fn num(v: &mut f32, kind: Kind) -> egui::DragValue<'_> {
     egui::DragValue::new(v).custom_parser(move |s| expr::eval(s, cur, kind)).update_while_editing(false)
 }
 
-const NUM_TIP: &str = "Type a value or an expression: 20+5, (10+2)*3, 1in, 2.5cm, *2, /4, 50%";
+const NUM_TIP: &str = n_("Type a value or an expression: 20+5, (10+2)*3, 1in, 2.5cm, *2, /4, 50%");
 
 pub fn apply_theme(ctx: &egui::Context, dark: bool) {
     let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
@@ -69,9 +70,9 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
     if sc(Modifiers::NONE, Key::F12) {
         app.debug.toggle();
         let msg = match (&app.debug.on, &app.debug.path) {
-            (true, Some(p)) => format!("Input diagnostics on — logging to {}", p.display()),
-            (true, None) => "Input diagnostics on".to_string(),
-            _ => "Input diagnostics off".to_string(),
+            (true, Some(p)) => trf!("Input diagnostics on — logging to {}", p.display()),
+            (true, None) => tr("Input diagnostics on").to_string(),
+            _ => tr("Input diagnostics off").to_string(),
         };
         app.info(msg);
     }
@@ -306,7 +307,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui) {
     if app.settings.sidebar {
         egui::Panel::right("side").resizable(true).default_size(320.0).show(ui, |ui| {
             let open = app.settings.objects_open;
-            let r = egui::CollapsingHeader::new(RichText::new(format!("Objects ({})", app.scene.objects.len())).strong())
+            let r = egui::CollapsingHeader::new(RichText::new(trf!("Objects ({})", app.scene.objects.len())).strong())
+                .id_salt("objects_header")
                 .open(Some(open))
                 .show(ui, |ui| object_list(app, ui));
             if r.header_response.clicked() {
@@ -334,7 +336,7 @@ fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                 ui.add(bar);
                 ui.label(format!("{text}  {secs:.0}s"));
                 let mut cancel = false;
-                if job.cancellable && ui.button("Cancel").on_hover_text("Esc").clicked() {
+                if job.cancellable && ui.button(tr("Cancel")).on_hover_text("Esc").clicked() {
                     cancel = true;
                 }
                 if cancel {
@@ -343,18 +345,18 @@ fn status_bar(app: &mut App, ui: &mut egui::Ui) {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let tris: usize = app.scene.objects.iter().map(|o| o.mesh.mesh.triangles.len()).sum();
-                ui.label(format!("{} objects · {} triangles", app.scene.objects.len(), tris));
+                ui.label(trf!("{} objects · {} triangles", app.scene.objects.len(), tris));
                 if app.holes.busy {
                     ui.separator();
                     ui.spinner();
-                    ui.weak("cutting holes");
+                    ui.weak(tr("cutting holes"));
                 }
                 if let Some(p) = app.cursor_plate {
                     ui.separator();
                     ui.monospace(format!("X {:>8.2}  Y {:>8.2}", p.x, p.y));
                 }
                 ui.separator();
-                ui.label(if app.settings.camera.ortho { "Ortho" } else { "Persp" });
+                ui.label(if app.settings.camera.ortho { tr("Ortho") } else { tr("Persp") });
             });
         });
     });
@@ -414,7 +416,7 @@ fn list_rows(app: &App) -> Vec<Row> {
                 let folded = app.collapsed.contains(&g);
                 rows.push(Row::Group {
                     g,
-                    name: app.scene.group_name(g).unwrap_or("Group").to_string(),
+                    name: app.scene.group_name(g).unwrap_or(tr("Group")).to_string(),
                     ids: members.iter().map(|m| m.id).collect(),
                     folded,
                     vis: members.iter().all(|m| m.visible),
@@ -459,12 +461,12 @@ fn row_label(ui: &mut egui::Ui, selected: bool, text: RichText) -> egui::Respons
 fn object_list(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.add_enabled(app.can_ungroup(), egui::Button::new("Ungroup").small()).on_hover_text("Ctrl+Shift+G").clicked() {
+            if ui.add_enabled(app.can_ungroup(), egui::Button::new(tr("Ungroup")).small()).on_hover_text("Ctrl+Shift+G").clicked() {
                 app.ungroup_selected();
             }
             if ui
-                .add_enabled(app.selection.len() >= 2, egui::Button::new("Group").small())
-                .on_hover_text("Keep the selected objects together (Ctrl+G)")
+                .add_enabled(app.selection.len() >= 2, egui::Button::new(tr("Group")).small())
+                .on_hover_text(tr("Keep the selected objects together (Ctrl+G)"))
                 .clicked()
             {
                 app.group_selected();
@@ -473,14 +475,14 @@ fn object_list(app: &mut App, ui: &mut egui::Ui) {
     });
     ui.separator();
     if app.scene.objects.is_empty() {
-        ui.weak("Nothing here yet: add a shape or open a model. Ctrl+K finds any command by name.");
+        ui.weak(tr("Nothing here yet: add a shape or open a model. Ctrl+K finds any command by name."));
         return;
     }
     if app.isolated.is_some() || app.any_hidden() {
         ui.horizontal(|ui| {
             let n = app.scene.objects.iter().filter(|o| !o.visible).count();
-            ui.weak(format!("{n} hidden"));
-            if ui.small_button("Show all").on_hover_text("Shift+H").clicked() {
+            ui.weak(trf!("{} hidden", n));
+            if ui.small_button(tr("Show all")).on_hover_text("Shift+H").clicked() {
                 app.show_all();
             }
         });
@@ -493,18 +495,18 @@ fn object_list(app: &mut App, ui: &mut egui::Ui) {
                 Row::Group { g, name, ids, folded, vis, locked } => {
                     let selected = ids.iter().all(|i| app.selection.contains(i));
                     list_row(ui, selected, |ui| {
-                        let (icon, tip) = if folded { ("chevron-right", "Expand") } else { ("chevron-down", "Collapse") };
+                        let (icon, tip) = if folded { ("chevron-right", tr("Expand")) } else { ("chevron-down", tr("Collapse")) };
                         if icon_toggle(ui, true, icon, tip) && !app.collapsed.remove(&g) {
                             app.collapsed.insert(g);
                         }
-                        if icon_toggle(ui, vis, if vis { "eye" } else { "eye-off" }, "Show / hide the group (H)") {
+                        if icon_toggle(ui, vis, if vis { "eye" } else { "eye-off" }, tr("Show / hide the group (H)")) {
                             app.set_visible(&ids, !vis);
                         }
-                        if lock_toggle(ui, locked, "Lock: can't be clicked or moved in the view") {
+                        if lock_toggle(ui, locked, tr("Lock: can't be clicked or moved in the view")) {
                             app.set_locked(&ids, !locked);
                         }
                         let text = RichText::new(format!("🗀 {name}  ({})", ids.len())).strong();
-                        let r = row_label(ui, selected, text).on_hover_text("Click selects the whole group · right-click for options");
+                        let r = row_label(ui, selected, text).on_hover_text(tr("Click selects the whole group · right-click for options"));
                         if r.clicked() {
                             app.select_group(g, additive);
                         }
@@ -518,10 +520,10 @@ fn object_list(app: &mut App, ui: &mut egui::Ui) {
                     let selected = app.selection.contains(&id);
                     list_row(ui, selected, |ui| {
                         ui.add_space(indent);
-                        if icon_toggle(ui, vis, if vis { "eye" } else { "eye-off" }, "Show / hide (H)") {
+                        if icon_toggle(ui, vis, if vis { "eye" } else { "eye-off" }, tr("Show / hide (H)")) {
                             app.set_visible(&[id], !vis);
                         }
-                        if lock_toggle(ui, locked, "Lock: can't be clicked or moved in the view (Ctrl+L)") {
+                        if lock_toggle(ui, locked, tr("Lock: can't be clicked or moved in the view (Ctrl+L)")) {
                             app.set_locked(&[id], !locked);
                         }
                         let [r, g, b, _] = color;
@@ -543,9 +545,9 @@ fn object_list(app: &mut App, ui: &mut egui::Ui) {
                         let below = app.issues.1.contains(&id);
                         if off || below {
                             let tip = match (off, below) {
-                                (true, true) => "Outside the build plate and below it",
-                                (true, false) => "Outside the build plate",
-                                _ => "Below the build plate",
+                                (true, true) => tr("Outside the build plate and below it"),
+                                (true, false) => tr("Outside the build plate"),
+                                _ => tr("Below the build plate"),
                             };
                             ui.label(RichText::new("⚠").color(Color32::from_rgb(255, 120, 80))).on_hover_text(tip);
                         }
@@ -559,7 +561,7 @@ fn object_list(app: &mut App, ui: &mut egui::Ui) {
 fn axis_drag(ui: &mut egui::Ui, axis: usize, v: &mut f32, speed: f64, suffix: &str, decimals: usize) -> egui::Response {
     ui.label(RichText::new(AXIS_NAMES[axis]).color(AXIS_COLORS[axis]).strong());
     let kind = if suffix.contains('°') { Kind::Angle } else { Kind::Length };
-    ui.add(num(v, kind).speed(speed).suffix(suffix).max_decimals(decimals).min_decimals(decimals.min(2))).on_hover_text(NUM_TIP)
+    ui.add(num(v, kind).speed(speed).suffix(suffix).max_decimals(decimals).min_decimals(decimals.min(2))).on_hover_text(tr(NUM_TIP))
 }
 
 fn properties(app: &mut App, ui: &mut egui::Ui) {
@@ -568,8 +570,8 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
     match app.tool {
         Tool::Measure => crate::measure_tool::panel(app, ui),
         Tool::LayFlat => {
-            ui.heading("Lay flat");
-            ui.label("Click any face of an object: it is rotated so that face rests on the plate.");
+            ui.heading(tr("Lay flat"));
+            ui.label(tr("Click any face of an object: it is rotated so that face rests on the plate."));
             ui.separator();
         }
         Tool::Cut => cut_panel(app, ui),
@@ -583,16 +585,16 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
         Tool::Select => {}
     }
     let Some(&id) = app.selection.first() else {
-        ui.heading("Scene");
-        ui.label("Nothing selected. Click an object, or Ctrl+A.");
+        ui.heading(tr("Scene"));
+        ui.label(tr("Nothing selected. Click an object, or Ctrl+A."));
         ui.add_space(8.0);
         let b = app.scene.bounds();
         if !b.is_empty() {
             let s = b.size();
-            ui.label(format!("Scene size: {:.1} × {:.1} × {:.1} mm", s.x, s.y, s.z));
+            ui.label(trf!("Scene size: {} × {} × {} mm", format!("{:.1}", s.x), format!("{:.1}", s.y), format!("{:.1}", s.z)));
         }
         ui.add_space(12.0);
-        ui.weak("Tip: Ctrl+K searches every command. Number fields accept maths and units, e.g. 20+5, 1in, *2, 50%.");
+        ui.weak(tr("Tip: Ctrl+K searches every command. Number fields accept maths and units, e.g. 20+5, 1in, *2, 50%."));
         return;
     };
     let n = app.selection.len();
@@ -604,18 +606,18 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
             if ui.add(egui::TextEdit::singleline(&mut name).font(egui::TextStyle::Heading).desired_width(150.0)).changed() {
                 app.rename_group(g, name);
             }
-            ui.weak(format!("{n} objects"));
+            ui.weak(trf!("{} objects", n));
         });
-        ui.weak("Group: click selects all of it, Alt+click one part.");
+        ui.weak(tr("Group: click selects all of it, Alt+click one part."));
     } else {
-        ui.heading(if n == 1 { "Object".to_string() } else { format!("{n} objects") });
+        ui.heading(if n == 1 { tr("Object").to_string() } else { trf!("{} objects", n) });
     }
     ui.separator();
     if app.any_locked_selected() {
         ui.horizontal(|ui| {
-            lock_toggle(ui, true, "Locked");
-            ui.label(RichText::new("Locked").color(Color32::from_rgb(255, 200, 120)));
-            if ui.small_button("Unlock").clicked() {
+            lock_toggle(ui, true, tr("Locked"));
+            ui.label(RichText::new(tr("Locked")).color(Color32::from_rgb(255, 200, 120)));
+            if ui.small_button(tr("Unlock")).clicked() {
                 let ids = app.selection.clone();
                 app.set_locked(&ids, false);
             }
@@ -626,9 +628,9 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
     if n == 1 {
         let mut name = app.scene.get(id).map(|o| o.name.clone()).unwrap_or_default();
         ui.horizontal(|ui| {
-            ui.label("Name");
+            ui.label(tr("Name"));
             if ui.text_edit_singleline(&mut name).changed() {
-                app.checkpoint_coalesced("Rename");
+                app.checkpoint_coalesced(n_("Rename"));
                 if let Some(o) = app.scene.get_mut(id) {
                     o.name = name;
                 }
@@ -637,7 +639,7 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
     }
     let mut color = app.scene.get(id).map(|o| o.color).unwrap_or([200, 200, 200, 255]);
     ui.horizontal(|ui| {
-        ui.label("Colour");
+        ui.label(tr("Colour"));
         if ui.color_edit_button_srgba_unmultiplied(&mut color).changed() {
             app.set_color_selected(color);
         }
@@ -651,16 +653,16 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
         }
     });
     ui.horizontal(|ui| {
-        ui.label("Type");
+        ui.label(tr("Type"));
         let holes = app.selection.iter().filter(|id| app.scene.get(**id).is_some_and(|o| o.hole)).count();
-        if ui.selectable_label(holes == 0, "Solid").clicked() && holes > 0 {
+        if ui.selectable_label(holes == 0, tr("Solid")).clicked() && holes > 0 {
             app.set_hole_selected(false);
         }
-        if ui.selectable_label(holes == n, "○ Hole").on_hover_text("Cuts whatever it overlaps; stays movable").clicked() && holes < n {
+        if ui.selectable_label(holes == n, format!("○ {}", tr("Hole"))).on_hover_text(tr("Cuts whatever it overlaps; stays movable")).clicked() && holes < n {
             app.set_hole_selected(true);
         }
         let any_cut = app.selection.iter().any(|id| app.holes.cuts.contains_key(id)) || holes > 0;
-        if any_cut && ui.small_button("Apply holes").on_hover_text("Make the cut permanent (removes the holes that are used up)").clicked()
+        if any_cut && ui.small_button(tr("Apply holes")).on_hover_text(tr("Make the cut permanent (removes the holes that are used up)")).clicked()
         {
             let ctx = ui.ctx().clone();
             app.apply_holes_selected(&ctx);
@@ -675,24 +677,24 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
         if n == 1 {
             shape_settings(app, ui, id);
         }
-        egui::CollapsingHeader::new(RichText::new("Position & size").strong()).id_salt("insp_transform").default_open(true).show(ui, |ui| {
+        egui::CollapsingHeader::new(RichText::new(tr("Position & size")).strong()).id_salt("insp_transform").default_open(true).show(ui, |ui| {
             let locked = app.any_locked_selected();
             ui.add_enabled_ui(!locked, |ui| {
                 if n > 1 {
-                    ui.weak("Editing the group's bounding box.");
+                    ui.weak(tr("Editing the group's bounding box."));
                 }
                 ui.horizontal(|ui| {
-                    ui.label("Position of");
+                    ui.label(tr("Position of"));
                     egui::ComboBox::from_id_salt("posref")
                         .selected_text(match app.pos_ref {
-                            PosRef::Center => "Centre",
-                            PosRef::BottomCenter => "Bottom centre",
-                            PosRef::MinCorner => "Min corner",
+                            PosRef::Center => tr("Centre"),
+                            PosRef::BottomCenter => tr("Bottom centre"),
+                            PosRef::MinCorner => tr("Min corner"),
                         })
                         .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut app.pos_ref, PosRef::BottomCenter, "Bottom centre");
-                            ui.selectable_value(&mut app.pos_ref, PosRef::Center, "Centre");
-                            ui.selectable_value(&mut app.pos_ref, PosRef::MinCorner, "Min corner");
+                            ui.selectable_value(&mut app.pos_ref, PosRef::BottomCenter, tr("Bottom centre"));
+                            ui.selectable_value(&mut app.pos_ref, PosRef::Center, tr("Centre"));
+                            ui.selectable_value(&mut app.pos_ref, PosRef::MinCorner, tr("Min corner"));
                         });
                 });
                 let b = app.selection_bounds();
@@ -709,7 +711,7 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
                     }
                 });
                 if changed {
-                    app.checkpoint_coalesced("Move");
+                    app.checkpoint_coalesced(n_("Move"));
                     let d = p - refp;
                     for sid in app.selection.clone() {
                         if let Some(o) = app.scene.get_mut(sid) {
@@ -723,8 +725,8 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
                 let mut s = size;
                 let mut changed_axis = None;
                 ui.horizontal(|ui| {
-                    ui.label("Size");
-                    ui.checkbox(&mut app.lock_ratio, "Lock proportions").on_hover_text("Keep proportions");
+                    ui.label(tr("Size"));
+                    ui.checkbox(&mut app.lock_ratio, tr("Lock proportions")).on_hover_text(tr("Keep proportions"));
                 });
                 ui.horizontal(|ui| {
                     for a in 0..3 {
@@ -743,22 +745,22 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
                             f[a] = k;
                             f
                         };
-                        app.scale_selection(factor, "Resize");
+                        app.scale_selection(factor, n_("Resize"));
                     }
                 }
                 // percentage scale
                 ui.horizontal(|ui| {
-                    ui.label("Scale");
+                    ui.label(tr("Scale"));
                     let mut pct = 100.0f32;
-                    if ui.add(num(&mut pct, Kind::Plain).speed(0.5).suffix(" %").range(1.0..=10000.0)).on_hover_text(NUM_TIP).changed()
+                    if ui.add(num(&mut pct, Kind::Plain).speed(0.5).suffix(" %").range(1.0..=10000.0)).on_hover_text(tr(NUM_TIP)).changed()
                         && (pct - 100.0).abs() > 1e-3
                     {
-                        app.scale_selection(Vec3::splat(pct / 100.0), "Scale");
+                        app.scale_selection(Vec3::splat(pct / 100.0), n_("Scale"));
                     }
-                    for (t, f) in [("50%", 0.5), ("200%", 2.0), ("in to mm", 25.4), ("mm to in", 1.0 / 25.4)] {
+                    for (t, f) in [("50%", 0.5), ("200%", 2.0), (tr("in to mm"), 25.4), (tr("mm to in"), 1.0 / 25.4)] {
                         if ui.small_button(t).clicked() {
                             app.pending_edit = None;
-                            app.scale_selection(Vec3::splat(f), "Scale");
+                            app.scale_selection(Vec3::splat(f), n_("Scale"));
                             app.pending_edit = None;
                         }
                     }
@@ -770,14 +772,14 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
                         let r0 = o.transform.euler_deg();
                         let mut r = r0;
                         let mut changed = false;
-                        ui.label("Rotation");
+                        ui.label(tr("Rotation"));
                         ui.horizontal(|ui| {
                             for a in 0..3 {
                                 changed |= axis_drag(ui, a, &mut r[a], 0.5, "°", 2).changed();
                             }
                         });
                         if changed {
-                            app.checkpoint_coalesced("Rotate");
+                            app.checkpoint_coalesced(n_("Rotate"));
                             if let Some(o) = app.scene.get_mut(id) {
                                 o.transform.set_euler_deg(r);
                             }
@@ -785,7 +787,7 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
                     }
                 }
                 ui.horizontal(|ui| {
-                    ui.label("Rotate 90°");
+                    ui.label(tr("Rotate 90°"));
                     for a in 0..3 {
                         if ui.small_button(RichText::new(format!("{}+", AXIS_NAMES[a])).color(AXIS_COLORS[a])).clicked() {
                             app.rotate_selection(a, 90.0);
@@ -795,42 +797,42 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
                         }
                     }
                 });
-                if ui.small_button("Reset rotation & scale").clicked() {
+                if ui.small_button(tr("Reset rotation & scale")).clicked() {
                     app.reset_transform_selected();
                 }
             });
         });
         let problems = app.primary_report().is_some_and(|r| !r.problems().is_empty());
-        let health = if problems { RichText::new("Health  ⚠").strong().color(Color32::from_rgb(255, 170, 80)) } else { RichText::new("Health").strong() };
+        let health = if problems { RichText::new(format!("{}  ⚠", tr("Health"))).strong().color(Color32::from_rgb(255, 170, 80)) } else { RichText::new(tr("Health")).strong() };
         egui::CollapsingHeader::new(health).id_salt("insp_health").default_open(problems).show(ui, |ui| {
             ui.scope(|ui| {
                 if let Some(r) = app.primary_report() {
                     egui::Grid::new("report").num_columns(2).striped(true).show(ui, |ui| {
-                        ui.label("Triangles");
+                        ui.label(tr("Triangles"));
                         ui.label(r.triangles.to_string());
                         ui.end_row();
-                        ui.label("Vertices");
+                        ui.label(tr("Vertices"));
                         ui.label(r.vertices.to_string());
                         ui.end_row();
-                        ui.label("Shells");
+                        ui.label(tr("Shells"));
                         ui.label(r.components.to_string());
                         ui.end_row();
-                        ui.label("Volume");
+                        ui.label(tr("Volume"));
                         ui.label(format!("{:.2} cm³", r.volume_mm3 / 1000.0));
                         ui.end_row();
-                        ui.label("Surface");
+                        ui.label(tr("Surface"));
                         ui.label(format!("{:.2} cm²", r.area_mm2 / 100.0));
                         ui.end_row();
                         if let Some(b) = r.bounds {
                             let s = b.size();
-                            ui.label("Bounds");
+                            ui.label(tr("Bounds"));
                             ui.label(format!("{:.2} × {:.2} × {:.2} mm", s.x, s.y, s.z));
                             ui.end_row();
                         }
                     });
                     let probs = r.problems();
                     if probs.is_empty() {
-                        ui.label(RichText::new("✔ Watertight, ready to print").color(Color32::from_rgb(110, 210, 120)));
+                        ui.label(RichText::new(format!("✔ {}", tr("Watertight, ready to print"))).color(Color32::from_rgb(110, 210, 120)));
                     } else {
                         for p in probs {
                             ui.label(RichText::new(format!("⚠ {p}")).color(Color32::from_rgb(255, 170, 80)));
@@ -838,21 +840,21 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
                     }
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Make solid…").on_hover_text("For badly broken meshes: rebuild as one closed solid").clicked() {
+                    if ui.button(tr("Make solid…")).on_hover_text(tr("For badly broken meshes: rebuild as one closed solid")).clicked() {
                         app.start_preview(PreviewKind::MakeSolid);
                     }
                     if ui
-                        .button("Repair")
-                        .on_hover_text("Weld, remove degenerate/duplicate faces, fix orientation, fill holes")
+                        .button(tr("Repair"))
+                        .on_hover_text(tr("Weld, remove degenerate/duplicate faces, fix orientation, fill holes"))
                         .clicked()
                     {
                         app.repair_selected(&ctx);
                     }
-                    ui.label("Weld tol.");
+                    ui.label(tr("Weld tol."));
                     ui.add(
                         num(&mut app.settings.weld_tolerance, Kind::Length).speed(0.0001).range(0.0..=1.0).max_decimals(5).suffix(" mm"),
                     )
-                    .on_hover_text(NUM_TIP);
+                    .on_hover_text(tr(NUM_TIP));
                 });
             });
         });
@@ -874,7 +876,7 @@ fn shape_settings(app: &mut App, ui: &mut egui::Ui, id: s3d_core::ObjectId) {
         Some((i, w)) if i == id => w,
         _ => orig,
     };
-    egui::CollapsingHeader::new(RichText::new(format!("{} settings", orig.display_name())).strong())
+    egui::CollapsingHeader::new(RichText::new(trf!("{} settings", orig.display_name())).strong())
         .id_salt("shape_settings")
         .default_open(true)
         .show(ui, |ui| {
@@ -884,17 +886,17 @@ fn shape_settings(app: &mut App, ui: &mut egui::Ui, id: s3d_core::ObjectId) {
                 primitive_fields(ui, &mut work, "side_params");
                 let changed = work != orig;
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(changed, egui::Button::new(RichText::new("Apply").strong())).on_hover_text("Rebuild with these settings").clicked() {
+                    if ui.add_enabled(changed, egui::Button::new(RichText::new(tr("Apply")).strong())).on_hover_text(tr("Rebuild with these settings")).clicked() {
                         app.rebuild_parametric(id, work);
                         work = app.scene.get(id).and_then(|o| o.parametric()).unwrap_or(work);
                     }
-                    if ui.add_enabled(changed, egui::Button::new("Revert")).clicked() {
+                    if ui.add_enabled(changed, egui::Button::new(tr("Revert"))).clicked() {
                         work = orig;
                     }
                     if changed && painted {
-                        ui.weak("Applying removes the paint");
+                        ui.weak(tr("Applying removes the paint"));
                     } else if !changed {
-                        ui.weak("Change a setting, then Apply");
+                        ui.weak(tr("Change a setting, then Apply"));
                     }
                 });
             });
@@ -934,71 +936,71 @@ pub fn op_settings(app: &mut App, ui: &mut egui::Ui, kind: PreviewKind) {
     match kind {
         PreviewKind::Simplify => {
             row(ui, |ui| {
-                ui.label("Keep");
+                ui.label(tr("Keep"));
                 ui.add(egui::Slider::new(&mut t.simplify_pct, 1.0..=99.0).suffix(" %").max_decimals(0));
-                ui.weak(format!("≈ {} tris", (tris as f32 * t.simplify_pct / 100.0) as usize));
+                ui.weak(trf!("≈ {} tris", (tris as f32 * t.simplify_pct / 100.0) as usize));
             });
             row(ui, |ui| {
-                ui.label("Max deviation");
+                ui.label(tr("Max deviation"));
                 ui.add(num(&mut t.simplify_err, Kind::Length).speed(0.005).range(0.0..=10.0).max_decimals(3).suffix(" mm"))
-                    .on_hover_text("Stop before the surface moves more than this. 0 = no limit");
+                    .on_hover_text(tr("Stop before the surface moves more than this. 0 = no limit"));
             });
         }
         PreviewKind::Smooth => {
             row(ui, |ui| {
-                ui.selectable_value(&mut t.smooth_mode, SmoothMode::Subdivide, "Subdivide")
-                    .on_hover_text("Loop subdivision: rounder surface, 4× triangles per level");
-                ui.selectable_value(&mut t.smooth_mode, SmoothMode::Relax, "Relax")
-                    .on_hover_text("Taubin smoothing: removes facets/noise, same triangle count, no shrinking");
-                ui.selectable_value(&mut t.smooth_mode, SmoothMode::SubdivideFlat, "Refine")
-                    .on_hover_text("Split triangles without changing the shape");
+                ui.selectable_value(&mut t.smooth_mode, SmoothMode::Subdivide, tr("Subdivide"))
+                    .on_hover_text(tr("Loop subdivision: rounder surface, 4× triangles per level"));
+                ui.selectable_value(&mut t.smooth_mode, SmoothMode::Relax, tr("Relax"))
+                    .on_hover_text(tr("Taubin smoothing: removes facets/noise, same triangle count, no shrinking"));
+                ui.selectable_value(&mut t.smooth_mode, SmoothMode::SubdivideFlat, tr("Refine"))
+                    .on_hover_text(tr("Split triangles without changing the shape"));
             });
             row(ui, |ui| match t.smooth_mode {
                 SmoothMode::Relax => {
-                    ui.label("Iterations");
+                    ui.label(tr("Iterations"));
                     ui.add(egui::DragValue::new(&mut t.relax_iters).range(1..=200));
                 }
                 _ => {
-                    ui.label("Levels");
+                    ui.label(tr("Levels"));
                     ui.add(egui::DragValue::new(&mut t.smooth_levels).range(1..=4));
-                    ui.weak(format!("gives {} tris", tris << (2 * t.smooth_levels)));
+                    ui.weak(trf!("gives {} tris", tris << (2 * t.smooth_levels)));
                 }
             });
             if t.smooth_mode != SmoothMode::SubdivideFlat {
                 row(ui, |ui| {
-                    ui.checkbox(&mut t.keep_sharp, "Keep edges sharper than");
+                    ui.checkbox(&mut t.keep_sharp, tr("Keep edges sharper than"));
                     ui.add_enabled(t.keep_sharp, num(&mut t.crease_deg, Kind::Angle).range(1.0..=179.0).suffix("°"));
                 });
             }
         }
         PreviewKind::Round => {
             row(ui, |ui| {
-                ui.label("Radius");
+                ui.label(tr("Radius"));
                 ui.add(num(&mut t.round_radius, Kind::Length).speed(0.05).range(0.05..=100.0).max_decimals(2).suffix(" mm"))
-                    .on_hover_text(NUM_TIP);
+                    .on_hover_text(tr(NUM_TIP));
             });
             row(ui, |ui| {
-                ui.selectable_value(&mut t.round_mode, RoundMode::Convex, "Outside").on_hover_text("Round convex edges and corners");
-                ui.selectable_value(&mut t.round_mode, RoundMode::Concave, "Inside").on_hover_text("Fill concave edges with a fillet");
-                ui.selectable_value(&mut t.round_mode, RoundMode::Both, "Both");
+                ui.selectable_value(&mut t.round_mode, RoundMode::Convex, tr("Outside")).on_hover_text(tr("Round convex edges and corners"));
+                ui.selectable_value(&mut t.round_mode, RoundMode::Concave, tr("Inside")).on_hover_text(tr("Fill concave edges with a fillet"));
+                ui.selectable_value(&mut t.round_mode, RoundMode::Both, tr("Both"));
             });
             row(ui, |ui| {
-                ui.label("Detail");
+                ui.label(tr("Detail"));
                 ui.add(num(&mut t.round_voxel, Kind::Length).speed(0.01).range(0.0..=10.0).max_decimals(3).suffix(" mm"))
-                    .on_hover_text("Voxel size. Smaller = more accurate and slower. 0 = automatic");
+                    .on_hover_text(tr("Voxel size. Smaller = more accurate and slower. 0 = automatic"));
                 if t.round_voxel == 0.0 && !sel_b.is_empty() {
-                    ui.weak(format!("auto ≈ {:.2} mm", s3d_core::sdf::auto_voxel(t.round_radius, &sel_b)));
+                    ui.weak(trf!("auto ≈ {} mm", format!("{:.2}", s3d_core::sdf::auto_voxel(t.round_radius, &sel_b))));
                 }
             });
-            ui.checkbox(&mut t.round_simplify, "Reduce triangles afterwards");
+            ui.checkbox(&mut t.round_simplify, tr("Reduce triangles afterwards"));
         }
         PreviewKind::ExtrudeDown => {
             row(ui, |ui| {
-                ui.label("From height");
+                ui.label(tr("From height"));
                 let (lo, hi) = if sel_b.is_empty() { (0.0, 100.0) } else { (sel_b.min.z, sel_b.max.z) };
                 ui.spacing_mut().slider_width = 180.0;
                 ui.add(egui::Slider::new(&mut t.extrude_height, lo..=hi).show_value(false))
-                    .on_hover_text("Every underside below this height is extended straight down to the plate");
+                    .on_hover_text(tr("Every underside below this height is extended straight down to the plate"));
                 // fixed width, so the bar doesn't change size as the value changes
                 let field = egui::DragValue::new(&mut t.extrude_height).range(lo..=hi).speed(0.1).suffix(" mm").max_decimals(1);
                 ui.add_sized([78.0, ui.spacing().interact_size.y], field);
@@ -1006,146 +1008,146 @@ pub fn op_settings(app: &mut App, ui: &mut egui::Ui, kind: PreviewKind) {
         }
         PreviewKind::Fins => {
             row(ui, |ui| {
-                ui.label("Overhang over");
+                ui.label(tr("Overhang over"));
                 ui.add(num(&mut t.fin_angle, Kind::Angle).speed(0.5).range(10.0..=89.0).suffix("°"))
-                    .on_hover_text("Faces leaning further than this from vertical get fins (45° is the usual slicer setting)");
+                    .on_hover_text(tr("Faces leaning further than this from vertical get fins (45° is the usual slicer setting)"));
             });
             row(ui, |ui| {
-                ui.label("Fins");
+                ui.label(tr("Fins"));
                 ui.add(num(&mut t.fin_thickness, Kind::Length).speed(0.05).range(0.2..=10.0).suffix(" mm"))
-                    .on_hover_text("Thickness: two lines of your nozzle (0.8 for a 0.4 nozzle) prints clean and still snaps off");
-                ui.label("every");
+                    .on_hover_text(tr("Thickness: two lines of your nozzle (0.8 for a 0.4 nozzle) prints clean and still snaps off"));
+                ui.label(tr("every"));
                 ui.add(num(&mut t.fin_spacing, Kind::Length).speed(0.1).range(0.5..=100.0).suffix(" mm"))
-                    .on_hover_text("Distance between fins: how far the ceiling bridges between them");
+                    .on_hover_text(tr("Distance between fins: how far the ceiling bridges between them"));
             });
             row(ui, |ui| {
-                ui.label("Top");
+                ui.label(tr("Top"));
                 ui.add(num(&mut t.fin_top, Kind::Length).speed(0.05).range(0.0..=50.0).suffix(" mm")).on_hover_text(
-                    "Each fin flares out (at 45°, so it prints) to this width just under the ceiling, holding it up across a wide strip. \
-                     At or below the fin thickness: straight fins",
+                    tr("Each fin flares out (at 45°, so it prints) to this width just under the ceiling, holding it up across a wide strip. \
+                     At or below the fin thickness: straight fins"),
                 );
             });
             row(ui, |ui| {
-                ui.label("Gap");
+                ui.label(tr("Gap"));
                 ui.add(num(&mut t.fin_gap, Kind::Length).speed(0.01).range(0.0..=2.0).max_decimals(2).suffix(" mm"))
-                    .on_hover_text("Air under the ceiling and at the ends, so they break away. About one layer height");
+                    .on_hover_text(tr("Air under the ceiling and at the ends, so they break away. About one layer height"));
             });
             row(ui, |ui| {
                 let mut skip = t.fin_max_bridge > 0.0;
                 if ui
-                    .checkbox(&mut skip, "Skip spans up to")
-                    .on_hover_text("Openings this narrow between their side walls get no fins: your printer bridges them")
+                    .checkbox(&mut skip, tr("Skip spans up to"))
+                    .on_hover_text(tr("Openings this narrow between their side walls get no fins: your printer bridges them"))
                     .changed()
                 {
                     t.fin_max_bridge = if skip { 8.0 } else { 0.0 };
                 }
                 if skip {
                     ui.add(num(&mut t.fin_max_bridge, Kind::Length).speed(0.1).range(0.5..=200.0).suffix(" mm"))
-                        .on_hover_text("Most printers bridge 8–10 mm cleanly");
+                        .on_hover_text(tr("Most printers bridge 8–10 mm cleanly"));
                 }
             });
             row(ui, |ui| {
-                ui.checkbox(&mut t.fin_pegs, "On pegs").on_hover_text(
-                    "Stand each fin on small tapered pegs instead of its whole bottom edge: a quick snip or file and they're off",
+                ui.checkbox(&mut t.fin_pegs, tr("On pegs")).on_hover_text(
+                    tr("Stand each fin on small tapered pegs instead of its whole bottom edge: a quick snip or file and they're off"),
                 );
                 ui.add_enabled(t.fin_pegs, num(&mut t.fin_peg_lift, Kind::Length).speed(0.05).range(0.2..=10.0).suffix(" mm"))
-                    .on_hover_text("Height of the pegs: the gap between the fin and the surface under it");
-                ui.add_enabled(t.fin_pegs, egui::Label::new("every"));
+                    .on_hover_text(tr("Height of the pegs: the gap between the fin and the surface under it"));
+                ui.add_enabled(t.fin_pegs, egui::Label::new(tr("every")));
                 ui.add_enabled(t.fin_pegs, num(&mut t.fin_peg_spacing, Kind::Length).speed(0.1).range(1.0..=100.0).suffix(" mm"))
-                    .on_hover_text("Distance between pegs along a fin (there's always one near each end)");
+                    .on_hover_text(tr("Distance between pegs along a fin (there's always one near each end)"));
             });
             row(ui, |ui| {
                 use s3d_core::fins::FinDir;
-                ui.label("Run");
-                ui.selectable_value(&mut t.fin_dir, FinDir::Auto, "Auto").on_hover_text("Across each opening's short side, so they slide out");
-                ui.selectable_value(&mut t.fin_dir, FinDir::X, "Along X");
-                ui.selectable_value(&mut t.fin_dir, FinDir::Y, "Along Y");
+                ui.label(tr("Run"));
+                ui.selectable_value(&mut t.fin_dir, FinDir::Auto, tr("Auto")).on_hover_text(tr("Across each opening's short side, so they slide out"));
+                ui.selectable_value(&mut t.fin_dir, FinDir::X, tr("Along X"));
+                ui.selectable_value(&mut t.fin_dir, FinDir::Y, tr("Along Y"));
             });
             row(ui, |ui| {
-                ui.checkbox(&mut t.fin_plate, "Down to the plate")
-                    .on_hover_text("Also under overhangs that hang over the plate, not just in holes and slots");
-                ui.checkbox(&mut t.fin_join, "Part of the object")
-                    .on_hover_text("Off: the fins are their own object, easy to move or delete. On: joined into the model");
+                ui.checkbox(&mut t.fin_plate, tr("Down to the plate"))
+                    .on_hover_text(tr("Also under overhangs that hang over the plate, not just in holes and slots"));
+                ui.checkbox(&mut t.fin_join, tr("Part of the object"))
+                    .on_hover_text(tr("Off: the fins are their own object, easy to move or delete. On: joined into the model"));
             });
             if app.face_rt.count() > 0 {
-                ui.checkbox(&mut t.fin_faces, format!("Only on the {} selected faces", app.face_rt.count()))
-                    .on_hover_text("Limit them to the faces picked with Select faces (S)");
+                ui.checkbox(&mut t.fin_faces, trf!("Only on the {} selected faces", app.face_rt.count()))
+                    .on_hover_text(tr("Limit them to the faces picked with Select faces (S)"));
             }
         }
         PreviewKind::Hollow => {
             row(ui, |ui| {
-                ui.label("Wall");
+                ui.label(tr("Wall"));
                 ui.add(num(&mut t.hollow_wall, Kind::Length).speed(0.05).range(0.2..=100.0).max_decimals(2).suffix(" mm"))
-                    .on_hover_text(NUM_TIP);
+                    .on_hover_text(tr(NUM_TIP));
             });
             row(ui, |ui| {
-                ui.label("Detail");
+                ui.label(tr("Detail"));
                 ui.add(num(&mut t.hollow_voxel, Kind::Length).speed(0.01).range(0.0..=10.0).max_decimals(3).suffix(" mm"))
-                    .on_hover_text("Voxel size for the inside surface. 0 = automatic");
+                    .on_hover_text(tr("Voxel size for the inside surface. 0 = automatic"));
             });
             row(ui, |ui| {
-                ui.checkbox(&mut t.hollow_drain, "Drain hole")
-                    .on_hover_text("A hole through the bottom wall (for resin, or to let air out), added as a hole object you can move");
+                ui.checkbox(&mut t.hollow_drain, tr("Drain hole"))
+                    .on_hover_text(tr("A hole through the bottom wall (for resin, or to let air out), added as a hole object you can move"));
                 ui.add_enabled(t.hollow_drain, num(&mut t.hollow_drain_d, Kind::Length).speed(0.05).range(0.5..=50.0).suffix(" mm"));
             });
         }
         PreviewKind::MakeSolid => {
             row(ui, |ui| {
-                ui.selectable_value(&mut t.solid_shell, false, "Solid")
-                    .on_hover_text("Fill the inside: closes holes, merges overlapping parts, removes inner walls");
-                ui.selectable_value(&mut t.solid_shell, true, "Shell")
-                    .on_hover_text("Thicken the surface itself — for open sheets and scans of thin things");
+                ui.selectable_value(&mut t.solid_shell, false, tr("Solid"))
+                    .on_hover_text(tr("Fill the inside: closes holes, merges overlapping parts, removes inner walls"));
+                ui.selectable_value(&mut t.solid_shell, true, tr("Shell"))
+                    .on_hover_text(tr("Thicken the surface itself — for open sheets and scans of thin things"));
                 if t.solid_shell {
                     ui.add(num(&mut t.solid_thickness, Kind::Length).speed(0.05).range(0.1..=50.0).suffix(" mm"));
                 }
             });
             row(ui, |ui| {
-                ui.label("Detail");
+                ui.label(tr("Detail"));
                 ui.add(num(&mut t.solid_voxel, Kind::Length).speed(0.01).range(0.0..=10.0).max_decimals(3).suffix(" mm"))
-                    .on_hover_text("Size of the rebuilt triangles. 0 = automatic (1/200 of the size)");
+                    .on_hover_text(tr("Size of the rebuilt triangles. 0 = automatic (1/200 of the size)"));
             });
-            ui.checkbox(&mut t.solid_adaptive, "Fewer triangles on flat areas").on_hover_text("Off = an even remesh");
+            ui.checkbox(&mut t.solid_adaptive, tr("Fewer triangles on flat areas")).on_hover_text(tr("Off = an even remesh"));
         }
         PreviewKind::Pattern => {
             row(ui, |ui| {
-                ui.selectable_value(&mut t.pattern, Pattern::Voronoi, "Voronoi").on_hover_text("The skin cut into organic cells");
-                ui.selectable_value(&mut t.pattern, Pattern::Wireframe, "Wireframe")
-                    .on_hover_text("Struts along the edges of a low-poly version");
-                ui.selectable_value(&mut t.pattern, Pattern::Gyroid, "Gyroid").on_hover_text("Filled with a gyroid lattice");
+                ui.selectable_value(&mut t.pattern, Pattern::Voronoi, tr("Voronoi")).on_hover_text(tr("The skin cut into organic cells"));
+                ui.selectable_value(&mut t.pattern, Pattern::Wireframe, tr("Wireframe"))
+                    .on_hover_text(tr("Struts along the edges of a low-poly version"));
+                ui.selectable_value(&mut t.pattern, Pattern::Gyroid, tr("Gyroid")).on_hover_text(tr("Filled with a gyroid lattice"));
             });
             row(ui, |ui| {
-                ui.label("Cell");
+                ui.label(tr("Cell"));
                 ui.add(num(&mut t.pattern_cell, Kind::Length).speed(0.1).range(1.0..=200.0).suffix(" mm"));
             });
             row(ui, |ui| {
-                ui.label("Strut / wall");
+                ui.label(tr("Strut / wall"));
                 ui.add(num(&mut t.pattern_thickness, Kind::Length).speed(0.05).range(0.2..=50.0).suffix(" mm"));
             });
             match t.pattern {
                 Pattern::Voronoi => {
                     row(ui, |ui| {
-                        ui.label("Depth");
+                        ui.label(tr("Depth"));
                         ui.add(num(&mut t.pattern_skin, Kind::Length).speed(0.05).range(0.2..=50.0).suffix(" mm"))
-                            .on_hover_text("How deep the cell borders go into the part");
+                            .on_hover_text(tr("How deep the cell borders go into the part"));
                     });
                     row(ui, |ui| {
-                        ui.label("Variation");
-                        ui.add(egui::DragValue::new(&mut t.pattern_seed).range(1..=9999)).on_hover_text("Try another random cell layout");
+                        ui.label(tr("Variation"));
+                        ui.add(egui::DragValue::new(&mut t.pattern_seed).range(1..=9999)).on_hover_text(tr("Try another random cell layout"));
                     });
                 }
                 Pattern::Gyroid => {
                     row(ui, |ui| {
-                        ui.label("Outer skin");
+                        ui.label(tr("Outer skin"));
                         ui.add(num(&mut t.pattern_skin, Kind::Length).speed(0.05).range(0.0..=50.0).suffix(" mm"))
-                            .on_hover_text("0 = open lattice; more = closed part with lattice inside (light infill)");
+                            .on_hover_text(tr("0 = open lattice; more = closed part with lattice inside (light infill)"));
                     });
                 }
                 Pattern::Wireframe => {}
             }
             row(ui, |ui| {
-                ui.label("Detail");
+                ui.label(tr("Detail"));
                 ui.add(num(&mut t.pattern_voxel, Kind::Length).speed(0.01).range(0.0..=10.0).max_decimals(3).suffix(" mm"))
-                    .on_hover_text("0 = automatic");
+                    .on_hover_text(tr("0 = automatic"));
             });
         }
         PreviewKind::Cut => cut_settings(app, ui),
@@ -1157,37 +1159,37 @@ pub fn op_settings(app: &mut App, ui: &mut egui::Ui, kind: PreviewKind) {
 fn array_settings(app: &mut App, ui: &mut egui::Ui) {
     let a = &mut app.array;
     row(ui, |ui| {
-        ui.selectable_value(&mut a.circular, false, "Grid");
-        ui.selectable_value(&mut a.circular, true, "Circular").on_hover_text("Copies around a centre: spokes, bolt circles, petals");
+        ui.selectable_value(&mut a.circular, false, tr("Grid"));
+        ui.selectable_value(&mut a.circular, true, tr("Circular")).on_hover_text(tr("Copies around a centre: spokes, bolt circles, petals"));
     });
     if a.circular {
         row(ui, |ui| {
-            ui.label("Copies");
-            ui.add(egui::DragValue::new(&mut a.circ_count).range(2..=360).suffix(" in total"));
+            ui.label(tr("Copies"));
+            ui.add(egui::DragValue::new(&mut a.circ_count).range(2..=360).suffix(format!(" {}", tr("in total"))));
         });
         row(ui, |ui| {
-            ui.label("Over");
+            ui.label(tr("Over"));
             ui.add(num(&mut a.circ_angle, Kind::Angle).speed(1.0).range(-360.0..=360.0).suffix("°"));
-            if ui.small_button("360°").on_hover_text("All the way round").clicked() {
+            if ui.small_button("360°").on_hover_text(tr("All the way round")).clicked() {
                 a.circ_angle = 360.0;
             }
         });
         row(ui, |ui| {
-            ui.label("Centre");
-            ui.selectable_value(&mut a.circ_plate_centre, false, "Beside it");
-            ui.selectable_value(&mut a.circ_plate_centre, true, "Plate centre");
+            ui.label(tr("Centre"));
+            ui.selectable_value(&mut a.circ_plate_centre, false, tr("Beside it"));
+            ui.selectable_value(&mut a.circ_plate_centre, true, tr("Plate centre"));
         });
         if !a.circ_plate_centre {
             row(ui, |ui| {
-                ui.label("Radius");
+                ui.label(tr("Radius"));
                 ui.add(num(&mut a.circ_radius, Kind::Length).speed(0.5).range(0.0..=10000.0).suffix(" mm"))
-                    .on_hover_text("The centre is this far to the left (−X) of the selection's centre");
+                    .on_hover_text(tr("The centre is this far to the left (−X) of the selection's centre"));
             });
         }
-        ui.checkbox(&mut a.circ_rotate, "Face the centre");
+        ui.checkbox(&mut a.circ_rotate, tr("Face the centre"));
     } else {
         row(ui, |ui| {
-            ui.label("Copies");
+            ui.label(tr("Copies"));
             for k in 0..3 {
                 ui.label(RichText::new(AXIS_NAMES[k]).color(AXIS_COLORS[k]));
                 ui.add(egui::DragValue::new(&mut a.count[k]).range(1..=100).suffix("×"));
@@ -1196,11 +1198,11 @@ fn array_settings(app: &mut App, ui: &mut egui::Ui) {
         let size = app.selection_bounds().size();
         let a = &mut app.array;
         row(ui, |ui| {
-            ui.label("Pitch");
+            ui.label(tr("Pitch"));
             for k in 0..3 {
-                ui.add(num(&mut a.spacing[k], Kind::Length).speed(0.5).suffix(" mm")).on_hover_text(NUM_TIP);
+                ui.add(num(&mut a.spacing[k], Kind::Length).speed(0.5).suffix(" mm")).on_hover_text(tr(NUM_TIP));
             }
-            if ui.small_button("Fit").on_hover_text("Pitch = the selection's size plus 5 mm").clicked() {
+            if ui.small_button(tr("Fit")).on_hover_text(tr("Pitch = the selection's size plus 5 mm")).clicked() {
                 a.spacing = size + Vec3::splat(5.0);
             }
         });
@@ -1211,7 +1213,7 @@ fn array_settings(app: &mut App, ui: &mut egui::Ui) {
 pub fn array_bar(app: &mut App, ui: &mut egui::Ui, width: f32) {
     ui.set_width(width);
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Array").strong());
+        ui.label(RichText::new(tr("Array")).strong());
         ui.add_space(6.0);
         array_settings(app, ui);
     });
@@ -1219,12 +1221,12 @@ pub fn array_bar(app: &mut App, ui: &mut egui::Ui, width: f32) {
     let a = &app.array;
     let total = if a.circular { a.circ_count.max(2) } else { a.count.iter().product::<u32>() };
     ui.horizontal(|ui| {
-        ui.weak(format!("{} copies in all, the original included · the outline shows where they go", total));
+        ui.weak(trf!("{} copies in all, the original included · the outline shows where they go", total));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Cancel").on_hover_text("Esc").clicked() {
+            if ui.button(tr("Cancel")).on_hover_text("Esc").clicked() {
                 app.array_open = false;
             }
-            if ui.add_enabled(total > 1, egui::Button::new(RichText::new("Create").strong())).on_hover_text("Enter").clicked() {
+            if ui.add_enabled(total > 1, egui::Button::new(RichText::new(tr("Create")).strong())).on_hover_text("Enter").clicked() {
                 app.array_selected();
                 app.array_open = false;
             }
@@ -1240,7 +1242,7 @@ fn cut_settings(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
     row(ui, |ui| {
-        ui.label("Plane");
+        ui.label(tr("Plane"));
         for a in 0..3 {
             let t = if app.cut.axis == a {
                 RichText::new(AXIS_NAMES[a]).strong().color(Color32::WHITE)
@@ -1255,7 +1257,7 @@ fn cut_settings(app: &mut App, ui: &mut egui::Ui) {
     });
     let a = app.cut.axis;
     row(ui, |ui| {
-        ui.label("Position");
+        ui.label(tr("Position"));
         ui.spacing_mut().slider_width = 160.0;
         ui.add(egui::Slider::new(&mut app.cut.offset, b.min[a]..=b.max[a]).show_value(false));
         let field = egui::DragValue::new(&mut app.cut.offset).range(b.min[a]..=b.max[a]).speed(0.1).suffix(" mm").max_decimals(2);
@@ -1264,44 +1266,44 @@ fn cut_settings(app: &mut App, ui: &mut egui::Ui) {
     // tip the plane about the other two axes (it turns about the middle of the selection)
     let (ti, tj) = app.cut.tilt_axes();
     row(ui, |ui| {
-        ui.label("Tilt");
+        ui.label(tr("Tilt"));
         for (k, ax) in [ti, tj].into_iter().enumerate() {
             ui.label(RichText::new(AXIS_NAMES[ax]).color(AXIS_COLORS[ax]));
             ui.add(num(&mut app.cut.tilt[k], Kind::Angle).speed(0.5).range(-89.0..=89.0).suffix("°"))
-                .on_hover_text(format!("Tip the plane about {}", AXIS_NAMES[ax]));
+                .on_hover_text(trf!("Tip the plane about {}", AXIS_NAMES[ax]));
         }
-        if app.cut.tilt != [0.0; 2] && ui.small_button("Straight").clicked() {
+        if app.cut.tilt != [0.0; 2] && ui.small_button(tr("Straight")).clicked() {
             app.cut.tilt = [0.0; 2];
         }
     });
     row(ui, |ui| {
-        ui.label("Keep");
-        ui.selectable_value(&mut app.cut.keep, CutKeep::Both, "Both");
-        ui.selectable_value(&mut app.cut.keep, CutKeep::Above, "Upper");
-        ui.selectable_value(&mut app.cut.keep, CutKeep::Below, "Lower");
+        ui.label(tr("Keep"));
+        ui.selectable_value(&mut app.cut.keep, CutKeep::Both, tr("Both"));
+        ui.selectable_value(&mut app.cut.keep, CutKeep::Above, tr("Upper"));
+        ui.selectable_value(&mut app.cut.keep, CutKeep::Below, tr("Lower"));
     });
     let c = &mut app.cut.conn;
     row(ui, |ui| {
-        ui.label("Connectors");
-        ui.selectable_value(&mut c.kind, ConnectorKind::None, "None");
-        ui.selectable_value(&mut c.kind, ConnectorKind::Pegs, "Pegs").on_hover_text("Pegs on the lower part, matching holes in the upper part");
-        ui.selectable_value(&mut c.kind, ConnectorKind::Dowels, "Dowels").on_hover_text("Holes in both parts and separate dowel pins");
+        ui.label(tr("Connectors"));
+        ui.selectable_value(&mut c.kind, ConnectorKind::None, tr("None"));
+        ui.selectable_value(&mut c.kind, ConnectorKind::Pegs, tr("Pegs")).on_hover_text(tr("Pegs on the lower part, matching holes in the upper part"));
+        ui.selectable_value(&mut c.kind, ConnectorKind::Dowels, tr("Dowels")).on_hover_text(tr("Holes in both parts and separate dowel pins"));
     });
     if c.kind != ConnectorKind::None {
         row(ui, |ui| {
             ui.label("Ø");
-            ui.add(num(&mut c.diameter, Kind::Length).speed(0.1).range(1.0..=50.0).suffix(" mm")).on_hover_text("Diameter");
-            ui.label("Depth");
-            ui.add(num(&mut c.depth, Kind::Length).speed(0.1).range(1.0..=100.0).suffix(" mm")).on_hover_text("How far into each part");
+            ui.add(num(&mut c.diameter, Kind::Length).speed(0.1).range(1.0..=50.0).suffix(" mm")).on_hover_text(tr("Diameter"));
+            ui.label(tr("Depth"));
+            ui.add(num(&mut c.depth, Kind::Length).speed(0.1).range(1.0..=100.0).suffix(" mm")).on_hover_text(tr("How far into each part"));
         });
         row(ui, |ui| {
-            ui.label("Clearance");
+            ui.label(tr("Clearance"));
             ui.add(num(&mut c.clearance, Kind::Length).speed(0.01).range(0.0..=1.0).suffix(" mm"))
-                .on_hover_text("Play in the holes so printed parts fit (0.15–0.3 mm)");
+                .on_hover_text(tr("Play in the holes so printed parts fit (0.15–0.3 mm)"));
         });
         row(ui, |ui| {
-            ui.label("How many");
-            ui.selectable_value(&mut c.count, 0, "Auto");
+            ui.label(tr("How many"));
+            ui.selectable_value(&mut c.count, 0, tr("Auto"));
             for k in 1..=4u32 {
                 ui.selectable_value(&mut c.count, k, k.to_string());
             }
@@ -1311,20 +1313,20 @@ fn cut_settings(app: &mut App, ui: &mut egui::Ui) {
 
 fn edge_controls(ui: &mut egui::Ui, edge: &mut s3d_core::primitives::Edge) {
     use s3d_core::primitives::EdgeKind;
-    ui.label("Edges");
+    ui.label(tr("Edges"));
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut edge.kind, EdgeKind::Sharp, "Sharp");
-        ui.selectable_value(&mut edge.kind, EdgeKind::Fillet, "Fillet");
-        ui.selectable_value(&mut edge.kind, EdgeKind::Chamfer, "Chamfer");
+        ui.selectable_value(&mut edge.kind, EdgeKind::Sharp, tr("Sharp"));
+        ui.selectable_value(&mut edge.kind, EdgeKind::Fillet, tr("Fillet"));
+        ui.selectable_value(&mut edge.kind, EdgeKind::Chamfer, tr("Chamfer"));
     });
     ui.end_row();
     if edge.kind != EdgeKind::Sharp {
-        ui.label(if edge.kind == EdgeKind::Fillet { "Radius" } else { "Chamfer" });
-        ui.add(num(&mut edge.size, Kind::Length).speed(0.1).range(0.0..=1000.0).suffix(" mm")).on_hover_text(NUM_TIP);
+        ui.label(if edge.kind == EdgeKind::Fillet { tr("Radius") } else { tr("Chamfer") });
+        ui.add(num(&mut edge.size, Kind::Length).speed(0.1).range(0.0..=1000.0).suffix(" mm")).on_hover_text(tr(NUM_TIP));
         ui.end_row();
     }
     if edge.kind == EdgeKind::Fillet {
-        ui.label("Round segments");
+        ui.label(tr("Round segments"));
         ui.add(egui::DragValue::new(&mut edge.segments).range(2..=64));
         ui.end_row();
     }
@@ -1369,7 +1371,7 @@ impl App {
         if self.selection.is_empty() {
             return;
         }
-        self.checkpoint("Rotate 90°");
+        self.checkpoint(n_("Rotate 90°"));
         let mut ax = Vec3::ZERO;
         ax[axis] = 1.0;
         let q = glam::Quat::from_axis_angle(ax, deg.to_radians());
@@ -1387,9 +1389,9 @@ impl App {
 }
 
 fn cut_panel(app: &mut App, ui: &mut egui::Ui) {
-    ui.heading("Cut");
+    ui.heading(tr("Cut"));
     if app.selection.is_empty() {
-        ui.label("Select the object(s) to cut.");
+        ui.label(tr("Select the object(s) to cut."));
         ui.separator();
         return;
     }
@@ -1397,12 +1399,12 @@ fn cut_panel(app: &mut App, ui: &mut egui::Ui) {
     if app.preview.as_ref().is_none_or(|p| p.kind != PreviewKind::Cut) {
         app.start_preview(PreviewKind::Cut);
     }
-    ui.weak("The preview pulls the pieces apart so you can see the cut.");
+    ui.weak(tr("The preview pulls the pieces apart so you can see the cut."));
     ui.horizontal(|ui| {
-        if ui.button(RichText::new("✂ Cut").strong()).on_hover_text("Enter").clicked() {
+        if ui.button(RichText::new(format!("✂ {}", tr("Cut"))).strong()).on_hover_text("Enter").clicked() {
             app.apply_preview();
         }
-        if ui.button("Cancel").on_hover_text("Esc").clicked() {
+        if ui.button(tr("Cancel")).on_hover_text("Esc").clicked() {
             app.tool = Tool::Select;
         }
     });
@@ -1417,22 +1419,22 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
         let r = app.recovery.as_ref().unwrap();
         egui::Modal::new(egui::Id::new("recovery")).show(ctx, |ui| {
             ui.set_width(380.0);
-            ui.heading("Recover unsaved work?");
+            ui.heading(tr("Recover unsaved work?"));
             ui.add_space(4.0);
-            let age = if r.age_minutes < 1 { "less than a minute".to_string() } else { format!("{} min", r.age_minutes) };
+            let age = if r.age_minutes < 1 { tr("less than a minute").to_string() } else { format!("{} min", r.age_minutes) };
             let what = r
                 .original
                 .as_ref()
                 .and_then(|p| p.file_name())
                 .map(|f| f.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "an untitled project".into());
-            ui.label(format!("Simply3D didn't close normally last time. An autosave of {what} from {age} ago is available."));
+                .unwrap_or_else(|| tr("an untitled project").into());
+            ui.label(trf!("Simply3D didn't close normally last time. An autosave of {} from {} ago is available.", what, age));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Recover").strong()).clicked() {
+                if ui.button(RichText::new(tr("Recover")).strong()).clicked() {
                     choice = Some(true);
                 }
-                if ui.button("Discard").clicked() {
+                if ui.button(tr("Discard")).clicked() {
                     choice = Some(false);
                 }
             });
@@ -1455,20 +1457,20 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Untitled".into());
+            .unwrap_or_else(|| tr("Untitled").into());
         egui::Modal::new(egui::Id::new("close_prompt")).show(ctx, |ui| {
             ui.set_width(360.0);
-            ui.heading("Save changes?");
-            ui.label(format!("{name} has unsaved changes."));
+            ui.heading(tr("Save changes?"));
+            ui.label(trf!("{} has unsaved changes.", name.as_str()));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Save").strong()).clicked() {
+                if ui.button(RichText::new(tr("Save")).strong()).clicked() {
                     choice = Some(0);
                 }
-                if ui.button("Don't save").clicked() {
+                if ui.button(tr("Don't save")).clicked() {
                     choice = Some(1);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr("Cancel")).clicked() {
                     choice = Some(2);
                 }
             });
@@ -1496,20 +1498,20 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
             .as_ref()
             .and_then(|p| p.file_name())
             .map(|f| f.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Untitled".into());
+            .unwrap_or_else(|| tr("Untitled").into());
         egui::Modal::new(egui::Id::new("new_prompt")).show(ctx, |ui| {
             ui.set_width(380.0);
-            ui.heading("Save before starting a new plate?");
-            ui.label(format!("{name} has unsaved changes."));
+            ui.heading(tr("Save before starting a new plate?"));
+            ui.label(trf!("{} has unsaved changes.", name.as_str()));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if ui.button(RichText::new("Save").strong()).clicked() {
+                if ui.button(RichText::new(tr("Save")).strong()).clicked() {
                     choice = Some(0);
                 }
-                if ui.button("Don't save").clicked() {
+                if ui.button(tr("Don't save")).clicked() {
                     choice = Some(1);
                 }
-                if ui.button("Cancel").clicked() {
+                if ui.button(tr("Cancel")).clicked() {
                     choice = Some(2);
                 }
             });
@@ -1536,7 +1538,7 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
         let mut open = true;
         let mut add = false;
         let mut add_centre = false;
-        egui::Window::new(format!("Add {}", p.display_name()))
+        egui::Window::new(trf!("Add {}", p.display_name()))
             .id(egui::Id::new("add_shape_dialog"))
             .open(&mut open)
             .collapsible(false)
@@ -1546,12 +1548,12 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
                 primitive_fields(ui, &mut p, "prim");
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button(RichText::new("Add to scene").strong()).on_hover_text("Enter").clicked()
+                    if ui.button(RichText::new(tr("Add to scene")).strong()).on_hover_text("Enter").clicked()
                         || ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter))
                     {
                         add = true;
                     }
-                    if ui.button("Add at plate centre").clicked() {
+                    if ui.button(tr("Add at plate centre")).clicked() {
                         add_centre = true;
                     }
                 });
@@ -1574,51 +1576,51 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
 
     if app.show_settings {
         let mut open = true;
-        egui::Window::new("Settings").open(&mut open).resizable(false).show(ctx, |ui| {
+        egui::Window::new(tr("Settings")).id(egui::Id::new("settings_window")).open(&mut open).resizable(false).show(ctx, |ui| {
             egui::Grid::new("settings").num_columns(2).show(ui, |ui| {
                 let s = &mut app.settings;
-                ui.label("Build plate X");
+                ui.label(tr("Build plate X"));
                 ui.add(num(&mut s.plate.x, Kind::Length).range(10.0..=2000.0).suffix(" mm"));
                 ui.end_row();
-                ui.label("Build plate Y");
+                ui.label(tr("Build plate Y"));
                 ui.add(num(&mut s.plate.y, Kind::Length).range(10.0..=2000.0).suffix(" mm"));
                 ui.end_row();
-                ui.label("Build height");
+                ui.label(tr("Build height"));
                 ui.add(num(&mut s.plate_height, Kind::Length).range(10.0..=2000.0).suffix(" mm"));
                 ui.end_row();
-                ui.label("Grid spacing");
+                ui.label(tr("Grid spacing"));
                 ui.add(num(&mut s.grid_step, Kind::Length).range(0.5..=100.0).suffix(" mm"));
                 ui.end_row();
-                ui.label("Gap when arranging");
+                ui.label(tr("Gap when arranging"));
                 ui.add(num(&mut s.arrange_gap, Kind::Length).range(0.0..=100.0).suffix(" mm"))
-                    .on_hover_text("Space between parts when Arrange packs them on the plate");
+                    .on_hover_text(tr("Space between parts when Arrange packs them on the plate"));
                 ui.end_row();
-                ui.label("New shapes");
+                ui.label(tr("New shapes"));
                 ui.horizontal(|ui| {
                     use crate::app::NewShapes;
-                    ui.selectable_value(&mut s.new_shapes, NewShapes::Click, "Click to place")
-                        .on_hover_text("They follow the pointer: click the plate or a face (C: plate centre, Enter: beside the others)");
-                    ui.selectable_value(&mut s.new_shapes, NewShapes::Centre, "Plate centre");
-                    ui.selectable_value(&mut s.new_shapes, NewShapes::Beside, "Beside the others");
+                    ui.selectable_value(&mut s.new_shapes, NewShapes::Click, tr("Click to place"))
+                        .on_hover_text(tr("They follow the pointer: click the plate or a face (C: plate centre, Enter: beside the others)"));
+                    ui.selectable_value(&mut s.new_shapes, NewShapes::Centre, tr("Plate centre"));
+                    ui.selectable_value(&mut s.new_shapes, NewShapes::Beside, tr("Beside the others"));
                 });
                 ui.end_row();
-                ui.label("Snap: move");
+                ui.label(tr("Snap: move"));
                 ui.add(num(&mut s.snap_move, Kind::Length).range(0.01..=100.0).suffix(" mm"));
                 ui.end_row();
-                ui.label("Snap: rotate");
+                ui.label(tr("Snap: rotate"));
                 ui.add(num(&mut s.snap_angle_deg, Kind::Angle).range(0.1..=90.0).suffix("°"));
                 ui.end_row();
-                ui.label("Snap: scale");
+                ui.label(tr("Snap: scale"));
                 ui.add(num(&mut s.snap_scale, Kind::Plain).range(0.01..=1.0));
                 ui.end_row();
-                ui.label("Autosave every");
+                ui.label(tr("Autosave every"));
                 ui.add(num(&mut s.autosave_minutes, Kind::Plain).range(0.0..=60.0).suffix(" min"))
-                    .on_hover_text("0 = off. Recovery files are kept until you save or close normally.");
+                    .on_hover_text(tr("0 = off. Recovery files are kept until you save or close normally."));
                 ui.end_row();
-                ui.label("Decimals shown");
+                ui.label(tr("Decimals shown"));
                 ui.add(egui::DragValue::new(&mut s.decimals).range(0..=4));
                 ui.end_row();
-                ui.label("Field of view");
+                ui.label(tr("Field of view"));
                 let mut fov = s.camera.fov_y.to_degrees();
                 if ui.add(egui::Slider::new(&mut fov, 10.0..=90.0).suffix("°")).changed() {
                     s.camera.fov_y = fov.to_radians();
@@ -1626,31 +1628,31 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
                 ui.end_row();
             });
             ui.separator();
-            ui.label(RichText::new("Mouse").strong());
+            ui.label(RichText::new(tr("Mouse")).strong());
             ui.horizontal(|ui| {
-                ui.label("Left-drag on empty space");
-                ui.selectable_value(&mut app.settings.left_drag, crate::app::LeftDrag::Orbit, "Orbit")
-                    .on_hover_text("3D Builder style: Shift+drag box-selects, right-drag pans");
-                ui.selectable_value(&mut app.settings.left_drag, crate::app::LeftDrag::BoxSelect, "Box select")
-                    .on_hover_text("CAD style: right-drag orbits, middle-drag pans");
+                ui.label(tr("Left-drag on empty space"));
+                ui.selectable_value(&mut app.settings.left_drag, crate::app::LeftDrag::Orbit, tr("Orbit"))
+                    .on_hover_text(tr("3D Builder style: Shift+drag box-selects, right-drag pans"));
+                ui.selectable_value(&mut app.settings.left_drag, crate::app::LeftDrag::BoxSelect, tr("Box select"))
+                    .on_hover_text(tr("CAD style: right-drag orbits, middle-drag pans"));
             });
-            ui.checkbox(&mut app.settings.drag_moves_objects, "Left-drag on an object moves it");
+            ui.checkbox(&mut app.settings.drag_moves_objects, tr("Left-drag on an object moves it"));
             ui.separator();
-            ui.checkbox(&mut app.settings.check_updates, "Check for a new version at start-up")
-                .on_hover_text("At most once a day, Simply3D asks GitHub for the latest release. Nothing else is sent.");
+            ui.checkbox(&mut app.settings.check_updates, tr("Check for a new version at start-up"))
+                .on_hover_text(tr("At most once a day, Simply3D asks GitHub for the latest release. Nothing else is sent."));
             ui.separator();
-            ui.label(RichText::new("Holes in saved 3MF files").strong());
+            ui.label(RichText::new(tr("Holes in saved 3MF files")).strong());
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut app.settings.holes_cut, false, "Negative parts")
-                    .on_hover_text("Bambu Studio and OrcaSlicer keep them as editable negative parts");
-                ui.selectable_value(&mut app.settings.holes_cut, true, "Cut")
-                    .on_hover_text("Cut into the model: works in every slicer (PrusaSlicer, Cura, …)");
+                ui.selectable_value(&mut app.settings.holes_cut, false, tr("Negative parts"))
+                    .on_hover_text(tr("Bambu Studio and OrcaSlicer keep them as editable negative parts"));
+                ui.selectable_value(&mut app.settings.holes_cut, true, tr("Cut"))
+                    .on_hover_text(tr("Cut into the model: works in every slicer (PrusaSlicer, Cura, …)"));
             });
-            ui.weak("Either way Simply3D reopens the file with the holes still editable.");
-            ui.checkbox(&mut app.settings.snap_objects, "Snap to other objects while moving");
+            ui.weak(tr("Either way Simply3D reopens the file with the holes still editable."));
+            ui.checkbox(&mut app.settings.snap_objects, tr("Snap to other objects while moving"));
             ui.separator();
             ui.horizontal(|ui| {
-                ui.label("Printer");
+                ui.label(tr("Printer"));
                 printer_combo(app, ui, "settings_printer");
             });
             ui.separator();
@@ -1661,47 +1663,49 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
 
     if app.show_shortcuts {
         let mut open = true;
-        egui::Window::new("Keyboard & mouse").open(&mut open).resizable(false).show(ctx, |ui| {
+        egui::Window::new(tr("Keyboard & mouse")).id(egui::Id::new("shortcuts_window")).open(&mut open).resizable(false).show(ctx, |ui| {
             egui::Grid::new("keys").num_columns(2).striped(true).show(ui, |ui| {
-                for (k, d) in [
-                    ("Left-drag on an object", "Move it (rests on objects under the cursor)"),
-                    ("  + Alt / + Shift (while moving)", "Move vertically / lock to X or Y"),
-                    ("  + type 25 Enter (while moving)", "Move exactly 25 mm that way (10,5 = X and Y; Esc cancels)"),
-                    ("Arrow keys / Page Up, Down", "Nudge the selection one grid step (Shift ×10, Alt ×0.1)"),
-                    ("Left-drag on empty space", "Orbit (or box select in CAD mouse mode)"),
-                    ("Shift + left-drag", "Box select, adds to selection (drag right: inside, drag left: touching)"),
-                    ("Alt + left-drag", "Always orbit"),
-                    ("Right / middle drag", "Pan"),
-                    ("Wheel", "Zoom to cursor"),
-                    ("Click / Shift+click", "Select / add to selection"),
-                    ("Double-click", "Focus on point"),
-                    ("W / E / R / Q", "Move / rotate / scale / hide gizmo"),
-                    ("Ctrl while dragging gizmo", "Toggle snapping"),
-                    ("M / L / T", "Measure / lay flat / text tools"),
-                    ("P / S / B", "Paint / select faces / sculpt"),
-                    ("K", "Sketch: draw shapes, then extrude or revolve them"),
-                    ("  R / C / P / L / V (sketching)", "Rectangle / circle / polygon / outline / select"),
-                    ("  A / H / Enter (sketching)", "Arc segments / make the shape a hole / extrude"),
-                    ("Alt+click", "Select one part of a group"),
-                    ("Ctrl+G / Ctrl+Shift+G", "Group / ungroup"),
-                    ("H / Shift+H", "Hide selected / show all"),
-                    ("I", "Isolate selection (again: show the rest)"),
-                    ("Ctrl+L", "Lock / unlock (locked objects can't be clicked or moved)"),
-                    ("X", "Section view"),
-                    ("Enter / Esc", "Apply / cancel a preview or an array"),
-                    ("D", "Drop to plate"),
-                    ("F / Home", "Frame selection / all"),
-                    ("1 / 3 / 7 / 0", "Front / right / top / iso view"),
-                    ("O", "Toggle orthographic"),
-                    ("Shift+S / Shift+W", "Smooth shading / wireframe"),
-                    ("Ctrl+Z / Ctrl+Y", "Undo / redo"),
-                    ("Ctrl+D, Del", "Duplicate, delete"),
-                    ("Ctrl+K / F3", "Command palette: search every action"),
-                    ("? / F1", "This list"),
-                    ("Ctrl+P", "Print: check the plate, open it in your slicer"),
-                    ("Esc", "Cancel running operation / leave tool / clear selection"),
-                    ("In number fields", "20+5, (10+2)*3, 1in, 2.5cm, 45°, *2, /4, 50%"),
+                // (indented under the line above, keys, what they do)
+                for (sub, k, d) in [
+                    (false, tr("Left-drag on an object"), tr("Move it (rests on objects under the cursor)")),
+                    (true, tr("+ Alt / + Shift (while moving)"), tr("Move vertically / lock to X or Y")),
+                    (true, tr("+ type 25 Enter (while moving)"), tr("Move exactly 25 mm that way (10,5 = X and Y; Esc cancels)")),
+                    (false, tr("Arrow keys / Page Up, Down"), tr("Nudge the selection one grid step (Shift ×10, Alt ×0.1)")),
+                    (false, tr("Left-drag on empty space"), tr("Orbit (or box select in CAD mouse mode)")),
+                    (false, tr("Shift + left-drag"), tr("Box select, adds to selection (drag right: inside, drag left: touching)")),
+                    (false, tr("Alt + left-drag"), tr("Always orbit")),
+                    (false, tr("Right / middle drag"), tr("Pan")),
+                    (false, tr("Wheel"), tr("Zoom to cursor")),
+                    (false, tr("Click / Shift+click"), tr("Select / add to selection")),
+                    (false, tr("Double-click"), tr("Focus on point")),
+                    (false, "W / E / R / Q", tr("Move / rotate / scale / hide gizmo")),
+                    (false, tr("Ctrl while dragging gizmo"), tr("Toggle snapping")),
+                    (false, "M / L / T", tr("Measure / lay flat / text tools")),
+                    (false, "P / S / B", tr("Paint / select faces / sculpt")),
+                    (false, "K", tr("Sketch: draw shapes, then extrude or revolve them")),
+                    (true, tr("R / C / P / L / V (sketching)"), tr("Rectangle / circle / polygon / outline / select")),
+                    (true, tr("A / H / Enter (sketching)"), tr("Arc segments / make the shape a hole / extrude")),
+                    (false, tr("Alt+click"), tr("Select one part of a group")),
+                    (false, "Ctrl+G / Ctrl+Shift+G", tr("Group / ungroup")),
+                    (false, "H / Shift+H", tr("Hide selected / show all")),
+                    (false, "I", tr("Isolate selection (again: show the rest)")),
+                    (false, "Ctrl+L", tr("Lock / unlock (locked objects can't be clicked or moved)")),
+                    (false, "X", tr("Section view")),
+                    (false, "Enter / Esc", tr("Apply / cancel a preview or an array")),
+                    (false, "D", tr("Drop to plate")),
+                    (false, "F / Home", tr("Frame selection / all")),
+                    (false, "1 / 3 / 7 / 0", tr("Front / right / top / iso view")),
+                    (false, "O", tr("Toggle orthographic")),
+                    (false, "Shift+S / Shift+W", tr("Smooth shading / wireframe")),
+                    (false, "Ctrl+Z / Ctrl+Y", tr("Undo / redo")),
+                    (false, "Ctrl+D, Del", tr("Duplicate, delete")),
+                    (false, "Ctrl+K / F3", tr("Command palette: search every action")),
+                    (false, "? / F1", tr("This list")),
+                    (false, "Ctrl+P", tr("Print: check the plate, open it in your slicer")),
+                    (false, "Esc", tr("Cancel running operation / leave tool / clear selection")),
+                    (false, tr("In number fields"), "20+5, (10+2)*3, 1in, 2.5cm, 45°, *2, /4, 50%"),
                 ] {
+                    let k = if sub { format!("  {k}") } else { k.to_string() };
                     ui.label(RichText::new(k).monospace());
                     ui.label(d);
                     ui.end_row();
@@ -1713,7 +1717,8 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
 
     if app.split_dialog {
         let mut open = true;
-        egui::Window::new("Split to fit the printer")
+        egui::Window::new(tr("Split to fit the printer"))
+            .id(egui::Id::new("split_window"))
             .open(&mut open)
             .resizable(false)
             .collapsible(false)
@@ -1721,37 +1726,37 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
             .show(ctx, |ui| {
             use s3d_core::connectors::ConnectorKind;
             egui::Grid::new("split_fit").num_columns(2).show(ui, |ui| {
-                ui.label("Printer");
+                ui.label(tr("Printer"));
                 ui.horizontal(|ui| {
                     let s = &mut app.settings;
                     ui.add(num(&mut s.plate.x, Kind::Length).speed(1.0).range(50.0..=2000.0).suffix(" mm"));
                     ui.label("×");
                     ui.add(num(&mut s.plate.y, Kind::Length).speed(1.0).range(50.0..=2000.0).suffix(" mm"));
-                    ui.label("× height");
+                    ui.label(format!("× {}", tr("height")));
                     ui.add(num(&mut s.plate_height, Kind::Length).speed(1.0).range(20.0..=2000.0).suffix(" mm"));
                 });
                 ui.end_row();
                 ui.label("");
                 printer_combo(app, ui, "split_printer");
                 ui.end_row();
-                ui.label("Margin");
+                ui.label(tr("Margin"));
                 ui.add(num(&mut app.split_opts.margin, Kind::Length).speed(0.5).range(0.0..=50.0).suffix(" mm"))
-                    .on_hover_text("Kept free around each piece on the plate (brim, skirt)");
+                    .on_hover_text(tr("Kept free around each piece on the plate (brim, skirt)"));
                 ui.end_row();
                 let c = &mut app.split_opts.connectors;
-                ui.label("Joints");
+                ui.label(tr("Joints"));
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut c.kind, ConnectorKind::Pegs, "Pegs").on_hover_text("Pegs on one piece, holes in the next");
-                    ui.selectable_value(&mut c.kind, ConnectorKind::Dowels, "Dowels").on_hover_text("Holes in both pieces and separate pins");
-                    ui.selectable_value(&mut c.kind, ConnectorKind::None, "None").on_hover_text("Flat cuts, to glue");
+                    ui.selectable_value(&mut c.kind, ConnectorKind::Pegs, tr("Pegs")).on_hover_text(tr("Pegs on one piece, holes in the next"));
+                    ui.selectable_value(&mut c.kind, ConnectorKind::Dowels, tr("Dowels")).on_hover_text(tr("Holes in both pieces and separate pins"));
+                    ui.selectable_value(&mut c.kind, ConnectorKind::None, tr("None")).on_hover_text(tr("Flat cuts, to glue"));
                 });
                 ui.end_row();
                 if c.kind != ConnectorKind::None {
-                    ui.label("Peg size");
+                    ui.label(tr("Peg size"));
                     ui.horizontal(|ui| {
                         ui.add(num(&mut c.diameter, Kind::Length).speed(0.1).range(1.0..=50.0).prefix("Ø ").suffix(" mm"));
-                        ui.add(num(&mut c.depth, Kind::Length).speed(0.1).range(1.0..=50.0).prefix("depth ").suffix(" mm"));
-                        ui.add(num(&mut c.clearance, Kind::Length).speed(0.01).range(0.0..=1.0).prefix("play ").suffix(" mm"));
+                        ui.add(num(&mut c.depth, Kind::Length).speed(0.1).range(1.0..=50.0).prefix(format!("{} ", tr("depth"))).suffix(" mm"));
+                        ui.add(num(&mut c.clearance, Kind::Length).speed(0.01).range(0.0..=1.0).prefix(format!("{} ", tr("play"))).suffix(" mm"));
                     });
                     ui.end_row();
                 }
@@ -1761,9 +1766,9 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
             let mut o = app.split_opts;
             o.volume = app.build_volume();
             if app.selection.is_empty() {
-                ui.weak("Select the model to split.");
+                ui.weak(tr("Select the model to split."));
             } else if over.is_empty() {
-                ui.label("The selection already fits this printer.");
+                ui.label(tr("The selection already fits this printer."));
             } else {
                 for (_, name, _, m) in &over {
                     let size = m.bounds().size();
@@ -1771,11 +1776,11 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
                     let a = s3d_core::split::pieces_needed(size, room);
                     let b = s3d_core::split::pieces_needed(glam::Vec3::new(size.y, size.x, size.z), room);
                     let g = if b[0] * b[1] * b[2] < a[0] * a[1] * a[2] { b } else { a };
-                    ui.label(format!("{name}: {:.0} × {:.0} × {:.0} mm, {} pieces ({} × {} × {})", size.x, size.y, size.z, g[0] * g[1] * g[2], g[0], g[1], g[2]));
+                    ui.label(trf!("{}: {} × {} × {} mm, {} pieces ({} × {} × {})", name, format!("{:.0}", size.x), format!("{:.0}", size.y), format!("{:.0}", size.z), g[0] * g[1] * g[2], g[0], g[1], g[2]));
                 }
             }
             ui.add_space(4.0);
-            if ui.add_enabled(!over.is_empty(), egui::Button::new(RichText::new("Split").strong())).clicked() {
+            if ui.add_enabled(!over.is_empty(), egui::Button::new(RichText::new(tr("Split")).strong())).clicked() {
                 app.split_to_fit_selected(ctx);
                 app.split_dialog = false;
             }
@@ -1787,18 +1792,18 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
 
     if app.show_about {
         let mut open = true;
-        egui::Window::new("About Simply3D").open(&mut open).resizable(false).show(ctx, |ui| {
+        egui::Window::new(tr("About Simply3D")).id(egui::Id::new("about_window")).open(&mut open).resizable(false).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.add(crate::icons::logo(56.0));
                 ui.vertical(|ui| {
                     ui.label(RichText::new("Simply3D").heading().strong());
-                    ui.label(format!("Version {}", env!("CARGO_PKG_VERSION")));
+                    ui.label(trf!("Version {}", env!("CARGO_PKG_VERSION")));
                 });
             });
-            ui.label("A fast, open 3D Builder-style mesh editor written in Rust.");
-            ui.label("Booleans: boolmesh · UI: egui + wgpu");
+            ui.label(tr("A fast, open 3D Builder-style mesh editor written in Rust."));
+            ui.label(tr("Booleans: boolmesh · UI: egui + wgpu"));
             if !app.viewport_ok {
-                ui.colored_label(Color32::RED, "GPU renderer unavailable");
+                ui.colored_label(Color32::RED, tr("GPU renderer unavailable"));
             }
         });
         app.show_about = open;
@@ -1813,7 +1818,7 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
     egui::Grid::new(id).num_columns(2).show(ui, |ui| {
         let mm = |ui: &mut egui::Ui, label: &str, v: &mut f32| {
             ui.label(label);
-            ui.add(num(v, Kind::Length).speed(0.2).range(0.01..=10000.0).suffix(" mm")).on_hover_text(NUM_TIP);
+            ui.add(num(v, Kind::Length).speed(0.2).range(0.01..=10000.0).suffix(" mm")).on_hover_text(tr(NUM_TIP));
             ui.end_row();
         };
         let segs = |ui: &mut egui::Ui, label: &str, v: &mut u32| {
@@ -1823,76 +1828,76 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
         };
         match p {
             Primitive::Box { size, edge } => {
-                mm(ui, "Width (X)", &mut size.x);
-                mm(ui, "Depth (Y)", &mut size.y);
-                mm(ui, "Height (Z)", &mut size.z);
+                mm(ui, tr("Width (X)"), &mut size.x);
+                mm(ui, tr("Depth (Y)"), &mut size.y);
+                mm(ui, tr("Height (Z)"), &mut size.z);
                 edge_controls(ui, edge);
             }
             Primitive::Wedge { size } => {
-                mm(ui, "Width (X)", &mut size.x);
-                mm(ui, "Depth (Y)", &mut size.y);
-                mm(ui, "Height (Z)", &mut size.z);
+                mm(ui, tr("Width (X)"), &mut size.x);
+                mm(ui, tr("Depth (Y)"), &mut size.y);
+                mm(ui, tr("Height (Z)"), &mut size.z);
             }
             Primitive::Cylinder { radius, height, segments, edge } => {
-                mm(ui, "Radius", radius);
-                mm(ui, "Height", height);
-                segs(ui, "Segments", segments);
+                mm(ui, tr("Radius"), radius);
+                mm(ui, tr("Height"), height);
+                segs(ui, tr("Segments"), segments);
                 edge_controls(ui, edge);
             }
             Primitive::Cone { bottom_radius, top_radius, height, segments } => {
-                mm(ui, "Bottom radius", bottom_radius);
-                ui.label("Top radius");
+                mm(ui, tr("Bottom radius"), bottom_radius);
+                ui.label(tr("Top radius"));
                 ui.add(num(top_radius, Kind::Length).speed(0.2).range(0.0..=10000.0).suffix(" mm"));
                 ui.end_row();
-                mm(ui, "Height", height);
-                segs(ui, "Segments", segments);
+                mm(ui, tr("Height"), height);
+                segs(ui, tr("Segments"), segments);
             }
             Primitive::Sphere { radius, segments, rings } => {
-                mm(ui, "Radius", radius);
-                segs(ui, "Segments", segments);
-                segs(ui, "Rings", rings);
+                mm(ui, tr("Radius"), radius);
+                segs(ui, tr("Segments"), segments);
+                segs(ui, tr("Rings"), rings);
             }
             Primitive::Torus { major_radius, minor_radius, major_segments, minor_segments } => {
-                mm(ui, "Ring radius", major_radius);
-                mm(ui, "Tube radius", minor_radius);
-                segs(ui, "Ring segments", major_segments);
-                segs(ui, "Tube segments", minor_segments);
+                mm(ui, tr("Ring radius"), major_radius);
+                mm(ui, tr("Tube radius"), minor_radius);
+                segs(ui, tr("Ring segments"), major_segments);
+                segs(ui, tr("Tube segments"), minor_segments);
             }
             Primitive::Tube { outer_radius, inner_radius, height, segments } => {
-                mm(ui, "Outer radius", outer_radius);
-                mm(ui, "Inner radius", inner_radius);
-                mm(ui, "Height", height);
-                segs(ui, "Segments", segments);
+                mm(ui, tr("Outer radius"), outer_radius);
+                mm(ui, tr("Inner radius"), inner_radius);
+                mm(ui, tr("Height"), height);
+                segs(ui, tr("Segments"), segments);
             }
             Primitive::Pyramid { base, height } => {
-                mm(ui, "Base", base);
-                mm(ui, "Height", height);
+                mm(ui, tr("Base"), base);
+                mm(ui, tr("Height"), height);
             }
             Primitive::Fastener(f) => {
                 use s3d_core::threads::{standards, FastenerKind, Head, NutShape, ThreadProfile, SIZES};
-                ui.label("Type");
+                ui.label(tr("Type"));
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut f.kind, FastenerKind::Bolt, "Bolt");
-                    ui.selectable_value(&mut f.kind, FastenerKind::Nut, "Nut");
-                    ui.selectable_value(&mut f.kind, FastenerKind::Rod, "Rod");
-                    ui.selectable_value(&mut f.kind, FastenerKind::ThreadedHole, "Hole").on_hover_text(
-                        "A threaded hole: added as a hole object that cuts the thread into whatever it overlaps",
+                    ui.selectable_value(&mut f.kind, FastenerKind::Bolt, tr("Bolt"));
+                    ui.selectable_value(&mut f.kind, FastenerKind::Nut, tr("Nut"));
+                    ui.selectable_value(&mut f.kind, FastenerKind::Rod, tr("Rod"));
+                    ui.selectable_value(&mut f.kind, FastenerKind::ThreadedHole, tr("Hole")).on_hover_text(
+                        tr("A threaded hole: added as a hole object that cuts the thread into whatever it overlaps"),
                     );
                 });
                 ui.end_row();
-                ui.label("Size");
+                ui.label(tr("Size"));
                 let current = f.standard_index();
                 egui::ComboBox::from_id_salt("thread_size")
-                    .selected_text(if current.is_some() { f.thread_name() } else { "Custom".to_string() })
+                    .selected_text(if current.is_some() { f.thread_name() } else { tr("Custom").to_string() })
                     .height(420.0)
                     .show_ui(ui, |ui| {
-                        ui.label(RichText::new("Metric coarse").weak().small());
+                        ui.label(RichText::new(tr("Metric coarse")).weak().small());
                         for (i, s) in standards().enumerate() {
                             if i == SIZES.len() {
-                                ui.label(RichText::new("Inch (UNC)").weak().small());
+                                ui.label(RichText::new(tr("Inch (UNC)")).weak().small());
                             }
                             let pitch = format!("{:.3}", s.pitch);
-                            let text = format!("{}  (pitch {} mm)", s.name, pitch.trim_end_matches('0').trim_end_matches('.'));
+                            let text = trf!("{}  (pitch {} mm)", s.name, pitch.trim_end_matches('0').trim_end_matches('.'));
                             if ui.selectable_label(current == Some(i), text).clicked() {
                                 f.apply_standard(i);
                             }
@@ -1901,16 +1906,16 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                 ui.end_row();
 
                 // the thread itself
-                ui.label("Diameter");
+                ui.label(tr("Diameter"));
                 ui.horizontal(|ui| {
-                    ui.add(num(&mut f.thread.diameter, Kind::Length).speed(0.1).range(0.5..=1000.0).suffix(" mm")).on_hover_text(NUM_TIP);
-                    ui.label("Pitch");
+                    ui.add(num(&mut f.thread.diameter, Kind::Length).speed(0.1).range(0.5..=1000.0).suffix(" mm")).on_hover_text(tr(NUM_TIP));
+                    ui.label(tr("Pitch"));
                     ui.add(num(&mut f.thread.pitch, Kind::Length).speed(0.01).range(0.1..=50.0).suffix(" mm"))
-                        .on_hover_text("Distance between neighbouring crests. For inch threads type 25.4/TPI, e.g. 25.4/20");
+                        .on_hover_text(tr("Distance between neighbouring crests. For inch threads type 25.4/TPI, e.g. 25.4/20"));
                     hint(ui, format!("{:.1} TPI", 25.4 / f.thread.pitch.max(0.01)));
                 });
                 ui.end_row();
-                ui.label("Profile");
+                ui.label(tr("Profile"));
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("thread_profile")
                         .selected_text(ThreadProfile::ALL.iter().find(|p| p.0 == f.thread.profile).map(|p| p.1).unwrap_or(""))
@@ -1921,11 +1926,11 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                         });
                 });
                 ui.end_row();
-                ui.label("Thread depth");
+                ui.label(tr("Thread depth"));
                 ui.horizontal(|ui| {
                     let auto = f.thread.depth <= 0.0;
                     let mut custom = !auto;
-                    if ui.checkbox(&mut custom, "Custom").on_hover_text("Off: the standard depth for the profile").changed() {
+                    if ui.checkbox(&mut custom, tr("Custom")).on_hover_text(tr("Off: the standard depth for the profile")).changed() {
                         f.thread.depth = if custom { f.thread.profile.depth(f.thread.pitch) } else { 0.0 };
                     }
                     if custom {
@@ -1933,39 +1938,39 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                     } else {
                         hint(ui, format!("{:.2} mm", f.thread.depth()));
                     }
-                    hint(ui, format!("minor Ø {:.2} mm", f.thread.minor()));
+                    hint(ui, trf!("minor Ø {} mm", format!("{:.2}", f.thread.minor())));
                 });
                 ui.end_row();
-                ui.label("Starts");
+                ui.label(tr("Starts"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut f.thread.starts).range(1..=12)).on_hover_text(
-                        "Threads wound side by side. More starts turn faster: jar lids and quick-release screws use 2–4",
+                        tr("Threads wound side by side. More starts turn faster: jar lids and quick-release screws use 2–4"),
                     );
-                    hint(ui, format!("lead {:.2} mm per turn", f.thread.lead()));
+                    hint(ui, trf!("lead {} mm per turn", format!("{:.2}", f.thread.lead())));
                     ui.separator();
-                    ui.selectable_value(&mut f.thread.left_hand, false, "Right hand");
-                    ui.selectable_value(&mut f.thread.left_hand, true, "Left hand");
+                    ui.selectable_value(&mut f.thread.left_hand, false, tr("Right hand"));
+                    ui.selectable_value(&mut f.thread.left_hand, true, tr("Left hand"));
                 });
                 ui.end_row();
 
                 if f.kind != FastenerKind::Nut {
-                    ui.label(if f.kind == FastenerKind::ThreadedHole { "Depth of hole" } else { "Thread length" });
-                    ui.add(num(&mut f.length, Kind::Length).speed(0.5).range(1.0..=1000.0).suffix(" mm")).on_hover_text(NUM_TIP);
+                    ui.label(if f.kind == FastenerKind::ThreadedHole { tr("Depth of hole") } else { tr("Thread length") });
+                    ui.add(num(&mut f.length, Kind::Length).speed(0.5).range(1.0..=1000.0).suffix(" mm")).on_hover_text(tr(NUM_TIP));
                     ui.end_row();
                 }
                 if matches!(f.kind, FastenerKind::Bolt | FastenerKind::Rod) {
-                    ui.label("Bore");
+                    ui.label(tr("Bore"));
                     ui.add(num(&mut f.bore, Kind::Length).speed(0.1).range(0.0..=1000.0).suffix(" mm")).on_hover_text(
-                        "A hole along the middle (0 = solid): threaded tubes and jar necks, or hollow bolts for cables",
+                        tr("A hole along the middle (0 = solid): threaded tubes and jar necks, or hollow bolts for cables"),
                     );
                     ui.end_row();
                 }
                 if f.kind == FastenerKind::Bolt {
-                    ui.label("Plain shank");
+                    ui.label(tr("Plain shank"));
                     ui.add(num(&mut f.shank, Kind::Length).speed(0.5).range(0.0..=1000.0).suffix(" mm"))
-                        .on_hover_text("Unthreaded part between the head and the thread");
+                        .on_hover_text(tr("Unthreaded part between the head and the thread"));
                     ui.end_row();
-                    ui.label("Head");
+                    ui.label(tr("Head"));
                     ui.horizontal_wrapped(|ui| {
                         for (h, name) in Head::ALL {
                             if ui.selectable_value(&mut f.head, h, name).changed() {
@@ -1975,22 +1980,22 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                     });
                     ui.end_row();
                     if f.head != Head::None {
-                        ui.label(if f.head == Head::Hex { "Head across flats" } else { "Head diameter" });
+                        ui.label(if f.head == Head::Hex { tr("Head across flats") } else { tr("Head diameter") });
                         ui.horizontal(|ui| {
                             ui.add(num(&mut f.head_size, Kind::Length).speed(0.1).range(0.5..=1000.0).suffix(" mm"));
-                            ui.label("Height");
+                            ui.label(tr("Height"));
                             ui.add(num(&mut f.head_height, Kind::Length).speed(0.1).range(0.4..=1000.0).suffix(" mm"));
                             if f.head.has_key() {
-                                ui.label("Key");
+                                ui.label(tr("Key"));
                                 ui.add(num(&mut f.key, Kind::Length).speed(0.05).range(0.0..=100.0).suffix(" mm"))
-                                    .on_hover_text("Hex key socket, across flats (0 = none)");
+                                    .on_hover_text(tr("Hex key socket, across flats (0 = none)"));
                             }
                         });
                         ui.end_row();
                     }
                 }
                 if f.kind == FastenerKind::Nut {
-                    ui.label("Shape");
+                    ui.label(tr("Shape"));
                     ui.horizontal(|ui| {
                         for (s, name) in NutShape::ALL {
                             if ui.selectable_value(&mut f.nut_shape, s, name).changed() {
@@ -1999,242 +2004,238 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                         }
                     });
                     ui.end_row();
-                    ui.label(if matches!(f.nut_shape, NutShape::Hex | NutShape::Square) { "Across flats" } else { "Diameter" });
+                    ui.label(if matches!(f.nut_shape, NutShape::Hex | NutShape::Square) { tr("Across flats") } else { tr("Diameter") });
                     ui.horizontal(|ui| {
                         ui.add(num(&mut f.nut_size, Kind::Length).speed(0.1).range(1.0..=1000.0).suffix(" mm"));
-                        ui.label("Height");
+                        ui.label(tr("Height"));
                         ui.add(num(&mut f.nut_height, Kind::Length).speed(0.1).range(0.5..=1000.0).suffix(" mm"));
                     });
                     ui.end_row();
-                    ui.label("Closed top");
+                    ui.label(tr("Closed top"));
                     ui.add(num(&mut f.cap, Kind::Length).speed(0.1).range(0.0..=100.0).suffix(" mm"))
-                        .on_hover_text("Thickness of a closed end, for caps and jar lids (0 = open nut). It prints on the closed face");
+                        .on_hover_text(tr("Thickness of a closed end, for caps and jar lids (0 = open nut). It prints on the closed face"));
                     ui.end_row();
                 }
                 if matches!(f.kind, FastenerKind::Nut | FastenerKind::ThreadedHole) {
-                    ui.label("Clearance");
+                    ui.label(tr("Clearance"));
                     ui.add(num(&mut f.clearance, Kind::Length).speed(0.01).range(0.0..=2.0).suffix(" mm"))
-                        .on_hover_text("Extra room on the internal thread so printed parts fit (0.15–0.3 mm is typical)");
+                        .on_hover_text(tr("Extra room on the internal thread so printed parts fit (0.15–0.3 mm is typical)"));
                     ui.end_row();
                 }
                 if matches!(f.kind, FastenerKind::Bolt | FastenerKind::Rod) {
                     ui.label("");
-                    ui.checkbox(&mut f.chamfer, "Chamfer the end").on_hover_text("A 45° lead-in so it starts easily in the nut");
+                    ui.checkbox(&mut f.chamfer, tr("Chamfer the end")).on_hover_text(tr("A 45° lead-in so it starts easily in the nut"));
                     ui.end_row();
                 }
                 ui.label("");
                 ui.horizontal(|ui| {
-                    if ui.small_button("Reset head / nut sizes").on_hover_text("Sizes to suit the thread").clicked() {
+                    if ui.small_button(tr("Reset head / nut sizes")).on_hover_text(tr("Sizes to suit the thread")).clicked() {
                         f.reset_head();
                         f.reset_nut();
                     }
-                    hint(ui, "Print a test pair and tune the clearance for your printer.");
+                    hint(ui, tr("Print a test pair and tune the clearance for your printer."));
                 });
                 ui.end_row();
             }
             Primitive::Gear(g) => {
-                ui.label("Teeth");
+                ui.label(tr("Teeth"));
                 ui.add(egui::DragValue::new(&mut g.teeth).range(6..=300));
                 ui.end_row();
-                ui.label("Module");
+                ui.label(tr("Module"));
                 ui.add(num(&mut g.module, Kind::Length).speed(0.05).range(0.2..=20.0).suffix(" mm"))
-                    .on_hover_text("Tooth size. Gears that mesh need the same module. Pitch diameter = module × teeth");
+                    .on_hover_text(tr("Tooth size. Gears that mesh need the same module. Pitch diameter = module × teeth"));
                 ui.end_row();
-                mm(ui, "Thickness", &mut g.thickness);
-                mm(ui, "Bore (hole)", &mut g.bore);
-                ui.label("Pressure angle");
+                mm(ui, tr("Thickness"), &mut g.thickness);
+                mm(ui, tr("Bore (hole)"), &mut g.bore);
+                ui.label(tr("Pressure angle"));
                 ui.add(num(&mut g.pressure_deg, Kind::Angle).range(14.5..=30.0).suffix("°"));
                 ui.end_row();
-                ui.label("Backlash");
+                ui.label(tr("Backlash"));
                 ui.add(num(&mut g.backlash, Kind::Length).speed(0.01).range(0.0..=1.0).suffix(" mm"))
-                    .on_hover_text("Play between meshing teeth so printed gears turn freely");
+                    .on_hover_text(tr("Play between meshing teeth so printed gears turn freely"));
                 ui.end_row();
                 ui.label("");
-                hint(ui, format!(
-                    "Pitch Ø {:.2} mm. Two gears mesh when their centres are (Ø1 + Ø2) / 2 apart",
-                    g.module * g.teeth as f32
+                hint(ui, trf!("Pitch Ø {} mm. Two gears mesh when their centres are (Ø1 + Ø2) / 2 apart",
+                    format!("{:.2}", g.module * g.teeth as f32)
                 ));
                 ui.end_row();
             }
             Primitive::Spring(s) => {
-                mm(ui, "Outside diameter", &mut s.diameter);
-                mm(ui, "Wire thickness", &mut s.wire);
-                mm(ui, "Free length", &mut s.length);
-                ui.label("Coils");
+                mm(ui, tr("Outside diameter"), &mut s.diameter);
+                mm(ui, tr("Wire thickness"), &mut s.wire);
+                mm(ui, tr("Free length"), &mut s.length);
+                ui.label(tr("Coils"));
                 ui.add(egui::DragValue::new(&mut s.coils).speed(0.1).range(1.0..=100.0));
                 ui.end_row();
-                ui.label("Ends");
-                ui.checkbox(&mut s.flat_ends, "Closed and flat (stands up)");
+                ui.label(tr("Ends"));
+                ui.checkbox(&mut s.flat_ends, tr("Closed and flat (stands up)"));
                 ui.end_row();
             }
             Primitive::Hinge(h) => {
-                mm(ui, "Length (along the pin)", &mut h.length);
-                mm(ui, "Leaf width", &mut h.leaf);
-                mm(ui, "Thickness", &mut h.thickness);
-                ui.label("Knuckles");
+                mm(ui, tr("Length (along the pin)"), &mut h.length);
+                mm(ui, tr("Leaf width"), &mut h.leaf);
+                mm(ui, tr("Thickness"), &mut h.thickness);
+                ui.label(tr("Knuckles"));
                 ui.add(egui::DragValue::new(&mut h.knuckles).range(3..=15))
-                    .on_hover_text("Odd number, so the pin is held at both ends");
+                    .on_hover_text(tr("Odd number, so the pin is held at both ends"));
                 ui.end_row();
-                mm(ui, "Pin diameter", &mut h.pin);
-                ui.label("Clearance");
+                mm(ui, tr("Pin diameter"), &mut h.pin);
+                ui.label(tr("Clearance"));
                 ui.add(num(&mut h.clearance, Kind::Length).speed(0.01).range(0.1..=1.0).suffix(" mm"))
-                    .on_hover_text("Gap between the moving parts: 0.3–0.4 mm prints in place on most printers");
+                    .on_hover_text(tr("Gap between the moving parts: 0.3–0.4 mm prints in place on most printers"));
                 ui.end_row();
             }
             Primitive::SnapClip(c) => {
-                mm(ui, "Beam length", &mut c.length);
-                mm(ui, "Width", &mut c.width);
-                mm(ui, "Beam thickness", &mut c.thickness);
-                mm(ui, "Hook", &mut c.hook);
-                ui.label("Base");
+                mm(ui, tr("Beam length"), &mut c.length);
+                mm(ui, tr("Width"), &mut c.width);
+                mm(ui, tr("Beam thickness"), &mut c.thickness);
+                mm(ui, tr("Hook"), &mut c.hook);
+                ui.label(tr("Base"));
                 ui.add(num(&mut c.base, Kind::Length).speed(0.1).range(0.0..=100.0).suffix(" mm"))
-                    .on_hover_text("Block under the beam; 0 to attach the clip to your own part (Merge)");
+                    .on_hover_text(tr("Block under the beam; 0 to attach the clip to your own part (Merge)"));
                 ui.end_row();
                 ui.label("");
-                hint(ui, "Tip: duplicate it, make the copy a Hole and scale it up a little to cut the matching slot.");
+                hint(ui, tr("Tip: duplicate it, make the copy a Hole and scale it up a little to cut the matching slot."));
                 ui.end_row();
             }
             Primitive::Enclosure(e) => {
                 use s3d_core::organizers::LidKind;
-                mm(ui, "Width (X)", &mut e.size.x);
-                mm(ui, "Depth (Y)", &mut e.size.y);
-                mm(ui, "Height (Z)", &mut e.size.z);
-                mm(ui, "Wall", &mut e.wall);
-                mm(ui, "Floor", &mut e.floor);
-                mm(ui, "Corner radius", &mut e.radius);
-                ui.label("Lid");
+                mm(ui, tr("Width (X)"), &mut e.size.x);
+                mm(ui, tr("Depth (Y)"), &mut e.size.y);
+                mm(ui, tr("Height (Z)"), &mut e.size.z);
+                mm(ui, tr("Wall"), &mut e.wall);
+                mm(ui, tr("Floor"), &mut e.floor);
+                mm(ui, tr("Corner radius"), &mut e.radius);
+                ui.label(tr("Lid"));
                 ui.horizontal(|ui| {
                     for (k, n, tip) in [
-                        (LidKind::Snap, "Snap", "A lid with a lip that clicks into a groove inside the walls"),
-                        (LidKind::Slide, "Slide", "A plate that slides in along grooves from the +X end"),
-                        (LidKind::Hinged, "Hinged", "Pin hinge along the back; the pin is included (or use 1.75 mm filament)"),
-                        (LidKind::None, "None", "Just the box"),
+                        (LidKind::Snap, tr("Snap"), tr("A lid with a lip that clicks into a groove inside the walls")),
+                        (LidKind::Slide, tr("Slide"), tr("A plate that slides in along grooves from the +X end")),
+                        (LidKind::Hinged, tr("Hinged"), tr("Pin hinge along the back; the pin is included (or use 1.75 mm filament)")),
+                        (LidKind::None, tr("None"), tr("Just the box")),
                     ] {
                         ui.selectable_value(&mut e.lid, k, n).on_hover_text(tip);
                     }
                 });
                 ui.end_row();
                 if e.lid != LidKind::None {
-                    mm(ui, "Lid thickness", &mut e.lid_thickness);
-                    ui.label("Clearance");
+                    mm(ui, tr("Lid thickness"), &mut e.lid_thickness);
+                    ui.label(tr("Clearance"));
                     ui.add(num(&mut e.clearance, Kind::Length).speed(0.01).range(0.05..=1.0).suffix(" mm"))
-                        .on_hover_text("Gap between lid and box: 0.2 mm is snug on most printers");
+                        .on_hover_text(tr("Gap between lid and box: 0.2 mm is snug on most printers"));
                     ui.end_row();
                 }
-                ui.label("Dividers");
+                ui.label(tr("Dividers"));
                 ui.horizontal(|ui| {
-                    ui.add(egui::DragValue::new(&mut e.dividers_x).range(0..=20).prefix("across X: "));
-                    ui.add(egui::DragValue::new(&mut e.dividers_y).range(0..=20).prefix("across Y: "));
+                    ui.add(egui::DragValue::new(&mut e.dividers_x).range(0..=20).prefix(format!("{} ", tr("across X:"))));
+                    ui.add(egui::DragValue::new(&mut e.dividers_y).range(0..=20).prefix(format!("{} ", tr("across Y:"))));
                 });
                 ui.end_row();
                 ui.label("");
-                hint(ui, "The lid is laid out next to the box, ready to print. Edit → Separate splits them.");
+                hint(ui, tr("The lid is laid out next to the box, ready to print. Edit → Separate splits them."));
                 ui.end_row();
             }
             Primitive::GridBin(b) => {
-                ui.label("Size (grid squares)");
+                ui.label(tr("Size (grid squares)"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut b.units_x).range(1..=8).suffix(" ×"));
                     ui.add(egui::DragValue::new(&mut b.units_y).range(1..=8));
                 });
                 ui.end_row();
-                ui.label("Height (7 mm units)");
+                ui.label(tr("Height (7 mm units)"));
                 ui.add(egui::DragValue::new(&mut b.height_units).range(2..=20))
-                    .on_hover_text(format!("{} mm, plus the stacking lip", b.height_units * 7));
+                    .on_hover_text(trf!("{} mm, plus the stacking lip", b.height_units * 7));
                 ui.end_row();
-                ui.label("Compartments");
+                ui.label(tr("Compartments"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut b.compartments_x).range(1..=12).suffix(" ×"));
                     ui.add(egui::DragValue::new(&mut b.compartments_y).range(1..=12));
                 });
                 ui.end_row();
-                mm(ui, "Wall", &mut b.wall);
-                ui.label("Options");
+                mm(ui, tr("Wall"), &mut b.wall);
+                ui.label(tr("Options"));
                 ui.horizontal(|ui| {
-                    ui.checkbox(&mut b.lip, "Stacking lip");
-                    ui.checkbox(&mut b.magnets, "Magnet pockets (6×2 mm)");
+                    ui.checkbox(&mut b.lip, tr("Stacking lip"));
+                    ui.checkbox(&mut b.magnets, tr("Magnet pockets (6×2 mm)"));
                 });
                 ui.end_row();
                 ui.label("");
-                hint(ui, format!(
-                    "{:.1} × {:.1} mm, fits the standard 42 mm Gridfinity grid",
-                    b.units_x as f32 * 42.0 - 0.5,
-                    b.units_y as f32 * 42.0 - 0.5
+                hint(ui, trf!("{} × {} mm, fits the standard 42 mm Gridfinity grid",
+                    format!("{:.1}", b.units_x as f32 * 42.0 - 0.5),
+                    format!("{:.1}", b.units_y as f32 * 42.0 - 0.5)
                 ));
                 ui.end_row();
             }
             Primitive::Brick(b) => {
                 use s3d_core::bricks::BrickSystem;
-                ui.label("System");
+                ui.label(tr("System"));
                 ui.horizontal(|ui| {
                     let before = b.system;
-                    ui.selectable_value(&mut b.system, BrickSystem::Lego, "LEGO® size (8 mm)");
-                    ui.selectable_value(&mut b.system, BrickSystem::Duplo, "DUPLO® size (16 mm)");
+                    ui.selectable_value(&mut b.system, BrickSystem::Lego, tr("LEGO® size (8 mm)"));
+                    ui.selectable_value(&mut b.system, BrickSystem::Duplo, tr("DUPLO® size (16 mm)"));
                     if b.system != before {
                         b.height = b.system.dims().brick_units;
                         b.hollow_studs = b.system == BrickSystem::Duplo;
                     }
                 });
                 ui.end_row();
-                ui.label("Studs");
+                ui.label(tr("Studs"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut b.studs_x).range(1..=48).suffix(" ×"));
                     ui.add(egui::DragValue::new(&mut b.studs_y).range(1..=48));
                 });
                 ui.end_row();
                 let d = b.system.dims();
-                ui.label("Height");
+                ui.label(tr("Height"));
                 ui.horizontal(|ui| {
-                    let unit = if b.system == BrickSystem::Lego { "plate" } else { "half brick" };
+                    let unit = if b.system == BrickSystem::Lego { tr("plate") } else { tr("half brick") };
                     ui.add(egui::DragValue::new(&mut b.height).range(1..=36).suffix(format!(" × {unit}")));
                     hint(ui, format!("{:.1} mm", b.height as f32 * d.unit));
-                    if ui.small_button("Plate").on_hover_text("One plate (LEGO) / half brick (DUPLO)").clicked() {
+                    if ui.small_button(tr("Plate")).on_hover_text(tr("One plate (LEGO) / half brick (DUPLO)")).clicked() {
                         b.height = 1;
                     }
-                    if ui.small_button("Brick").clicked() {
+                    if ui.small_button(tr("Brick")).clicked() {
                         b.height = d.brick_units;
                     }
                 });
                 ui.end_row();
-                ui.label("Top");
+                ui.label(tr("Top"));
                 ui.horizontal(|ui| {
-                    ui.selectable_value(&mut b.studs, true, "Studs");
-                    ui.selectable_value(&mut b.studs, false, "Smooth (tile)");
+                    ui.selectable_value(&mut b.studs, true, tr("Studs"));
+                    ui.selectable_value(&mut b.studs, false, tr("Smooth (tile)"));
                     if b.studs {
-                        ui.checkbox(&mut b.hollow_studs, "Hollow studs");
+                        ui.checkbox(&mut b.hollow_studs, tr("Hollow studs"));
                     }
                 });
                 ui.end_row();
-                ui.label("Fit: studs");
+                ui.label(tr("Fit: studs"));
                 ui.add(num(&mut b.stud_fit, Kind::Length).speed(0.01).range(-0.5..=0.5).suffix(" mm")).on_hover_text(
-                    "Added to the stud diameter. If your printed studs are too tight in real bricks, go negative (−0.05 to −0.15)",
+                    tr("Added to the stud diameter. If your printed studs are too tight in real bricks, go negative (−0.05 to −0.15)"),
                 );
                 ui.end_row();
-                ui.label("Fit: underneath");
+                ui.label(tr("Fit: underneath"));
                 ui.add(num(&mut b.tube_fit, Kind::Length).speed(0.01).range(-0.5..=0.5).suffix(" mm")).on_hover_text(
-                    "Added to the tubes, pins and ribs that grip the studs below: + grips harder, − looser",
+                    tr("Added to the tubes, pins and ribs that grip the studs below: + grips harder, − looser"),
                 );
                 ui.end_row();
                 ui.label("");
-                hint(ui, format!(
-                    "{:.1} × {:.1} mm. Print a 2×2 test first and tune the fit; 3 walls, 0.16 mm layers help. LEGO® and DUPLO® are trademarks of the LEGO Group.",
-                    b.studs_x as f32 * d.pitch - 2.0 * d.gap,
-                    b.studs_y as f32 * d.pitch - 2.0 * d.gap
+                hint(ui, trf!("{} × {} mm. Print a 2×2 test first and tune the fit; 3 walls, 0.16 mm layers help. LEGO® and DUPLO® are trademarks of the LEGO Group.",
+                    format!("{:.1}", b.studs_x as f32 * d.pitch - 2.0 * d.gap),
+                    format!("{:.1}", b.studs_y as f32 * d.pitch - 2.0 * d.gap)
                 ));
                 ui.end_row();
             }
             Primitive::GridPlate(p) => {
-                ui.label("Size (grid squares)");
+                ui.label(tr("Size (grid squares)"));
                 ui.horizontal(|ui| {
                     ui.add(egui::DragValue::new(&mut p.units_x).range(1..=12).suffix(" ×"));
                     ui.add(egui::DragValue::new(&mut p.units_y).range(1..=12));
                 });
                 ui.end_row();
                 ui.label("");
-                hint(ui, format!(
-                    "{:.1} × {:.1} mm (check it fits your plate; big ones can be printed in parts with Cut)",
-                    p.units_x as f32 * 42.0 + 0.5,
-                    p.units_y as f32 * 42.0 + 0.5
+                hint(ui, trf!("{} × {} mm (check it fits your plate; big ones can be printed in parts with Cut)",
+                    format!("{:.1}", p.units_x as f32 * 42.0 + 0.5),
+                    format!("{:.1}", p.units_y as f32 * 42.0 + 0.5)
                 ));
                 ui.end_row();
             }
@@ -2271,7 +2272,7 @@ pub fn printer_combo(app: &mut App, ui: &mut egui::Ui, id: &str) {
     let s = &mut app.settings;
     let current = printer_name(s)
         .map(str::to_string)
-        .unwrap_or_else(|| format!("Custom {:.0} × {:.0} × {:.0} mm", s.plate.x, s.plate.y, s.plate_height));
+        .unwrap_or_else(|| trf!("Custom {} × {} × {} mm", format!("{:.0}", s.plate.x), format!("{:.0}", s.plate.y), format!("{:.0}", s.plate_height)));
     egui::ComboBox::from_id_salt(id).selected_text(current).width(240.0).show_ui(ui, |ui| {
         for (n, x, y, z) in PRINTERS {
             let on = printer_name(s) == Some(n);
