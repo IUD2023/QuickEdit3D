@@ -48,9 +48,12 @@ impl Default for SculptSettings {
     }
 }
 
+/// (vertex, weight) pairs, their start positions, and whether it's the mirrored side.
+type GrabPart = (Vec<(usize, f32)>, Vec<Vec3>, bool);
+
 struct GrabState {
-    /// (vertex, weight) and start positions, for the brush and its mirror.
-    parts: Vec<(Vec<(usize, f32)>, Vec<Vec3>, bool)>,
+    /// For the brush and its mirror.
+    parts: Vec<GrabPart>,
     start: Vec3,
     plane_n: Vec3,
 }

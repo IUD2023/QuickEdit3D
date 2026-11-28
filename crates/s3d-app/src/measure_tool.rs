@@ -374,10 +374,9 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
             }
         });
     }
-    if app.measure.a.is_some() || !app.measure.pts.is_empty() || !app.measure.faces.is_empty() || app.measure.circle.is_some() {
-        if ui.button("Clear").clicked() {
-            app.measure.clear();
-        }
+    let any = app.measure.a.is_some() || !app.measure.pts.is_empty() || !app.measure.faces.is_empty() || app.measure.circle.is_some();
+    if any && ui.button("Clear").clicked() {
+        app.measure.clear();
     }
     ui.weak("Esc leaves the tool.");
     ui.separator();

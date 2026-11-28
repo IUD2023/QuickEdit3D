@@ -353,6 +353,7 @@ pub fn viewport(app: &mut App, ui: &mut egui::Ui) {
             }
         }
         if matches!(app.drag, DragMode::Move { .. }) {
+            app.commit_drag_move();
             if let Some(l) = app.drag_label.take() {
                 app.note(format!("Moved {l}"));
             }
@@ -1016,15 +1017,16 @@ fn build_frame(app: &App, view: &View, checked: &std::collections::HashMap<s3d_c
     if app.tool == crate::app::Tool::Cut && !app.selection.is_empty() {
         let b = app.selection_bounds();
         let pad = b.size().max_element() * 0.15 + 5.0;
-        let a = app.cut.axis;
-        let (i, j) = ((a + 1) % 3, (a + 2) % 3);
-        let corner = |si: f32, sj: f32| {
-            let mut p = Vec3::ZERO;
-            p[a] = app.cut.offset;
-            p[i] = if si < 0.0 { b.min[i] - pad } else { b.max[i] + pad };
-            p[j] = if sj < 0.0 { b.min[j] - pad } else { b.max[j] + pad };
-            p
+        let (i, j) = app.cut.tilt_axes();
+        let (p, _) = app.cut_plane();
+        let rot = app.cut.rotation();
+        // a tipped plane gets a square big enough to cover the selection any way round
+        let half = if app.cut.tilt == [0.0; 2] {
+            Vec2::new(b.size()[i], b.size()[j]) * 0.5 + Vec2::splat(pad)
+        } else {
+            Vec2::splat(b.size().length() * 0.5 + pad)
         };
+        let corner = |si: f32, sj: f32| p + rot * (Vec3::AXES[i] * si * half.x + Vec3::AXES[j] * sj * half.y);
         let q = [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
         let fill = lin_rgba(1.0, 0.35, 0.2, 0.28);
         for k in [0, 1, 2, 0, 2, 3] {
@@ -1446,7 +1448,7 @@ fn start_primary_drag(app: &mut App, view: &View, origin: Pos2, shift: bool, alt
             if !app.is_selected(hit.id) {
                 app.click_select(hit.id, shift || ctrl, alt);
             }
-            app.checkpoint("Move");
+            // the undo step is recorded when the drag ends (and only if something moved)
             let start: Vec<_> =
                 app.selection.iter().filter_map(|id| app.scene.get(*id)).filter(|o| !o.locked).map(|o| (o.id, o.transform)).collect();
             let ids: Vec<_> = start.iter().map(|s| s.0).collect();
@@ -1756,7 +1758,7 @@ fn update_print_checks(app: &mut App, ctx: &egui::Context) -> std::collections::
             })
             .collect();
         for (id, h, m) in todo {
-            if let Some(c) = app.check_display(id, &h, &m) {
+            if let Some(c) = app.check_display(ctx, id, &h, &m) {
                 checked.insert(id, c);
             }
         }

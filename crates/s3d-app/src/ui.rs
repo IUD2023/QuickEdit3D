@@ -334,7 +334,7 @@ fn status_bar(app: &mut App, ui: &mut egui::Ui) {
                 ui.add(bar);
                 ui.label(format!("{text}  {secs:.0}s"));
                 let mut cancel = false;
-                if ui.button("Cancel").on_hover_text("Esc").clicked() {
+                if job.cancellable && ui.button("Cancel").on_hover_text("Esc").clicked() {
                     cancel = true;
                 }
                 if cancel {
@@ -493,15 +493,9 @@ fn object_list(app: &mut App, ui: &mut egui::Ui) {
                 Row::Group { g, name, ids, folded, vis, locked } => {
                     let selected = ids.iter().all(|i| app.selection.contains(i));
                     list_row(ui, selected, |ui| {
-                        if icon_toggle(
-                            ui,
-                            true,
-                            if folded { "chevron-right" } else { "chevron-down" },
-                            if folded { "Expand" } else { "Collapse" },
-                        ) {
-                            if !app.collapsed.remove(&g) {
-                                app.collapsed.insert(g);
-                            }
+                        let (icon, tip) = if folded { ("chevron-right", "Expand") } else { ("chevron-down", "Collapse") };
+                        if icon_toggle(ui, true, icon, tip) && !app.collapsed.remove(&g) {
+                            app.collapsed.insert(g);
                         }
                         if icon_toggle(ui, vis, if vis { "eye" } else { "eye-off" }, "Show / hide the group (H)") {
                             app.set_visible(&ids, !vis);
@@ -1267,6 +1261,19 @@ fn cut_settings(app: &mut App, ui: &mut egui::Ui) {
         let field = egui::DragValue::new(&mut app.cut.offset).range(b.min[a]..=b.max[a]).speed(0.1).suffix(" mm").max_decimals(2);
         ui.add_sized([84.0, ui.spacing().interact_size.y], field);
     });
+    // tip the plane about the other two axes (it turns about the middle of the selection)
+    let (ti, tj) = app.cut.tilt_axes();
+    row(ui, |ui| {
+        ui.label("Tilt");
+        for (k, ax) in [ti, tj].into_iter().enumerate() {
+            ui.label(RichText::new(AXIS_NAMES[ax]).color(AXIS_COLORS[ax]));
+            ui.add(num(&mut app.cut.tilt[k], Kind::Angle).speed(0.5).range(-89.0..=89.0).suffix("°"))
+                .on_hover_text(format!("Tip the plane about {}", AXIS_NAMES[ax]));
+        }
+        if app.cut.tilt != [0.0; 2] && ui.small_button("Straight").clicked() {
+            app.cut.tilt = [0.0; 2];
+        }
+    });
     row(ui, |ui| {
         ui.label("Keep");
         ui.selectable_value(&mut app.cut.keep, CutKeep::Both, "Both");
@@ -1433,8 +1440,9 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
         match choice {
             Some(true) => app.recover(ctx),
             Some(false) => {
-                crate::autosave::clear();
-                app.recovery = None;
+                if let Some(r) = app.recovery.take() {
+                    crate::autosave::discard(&r.file);
+                }
             }
             None => {}
         }
@@ -1468,11 +1476,8 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
         match choice {
             Some(0) => {
                 app.close_prompt = false;
-                app.close_after_save = true;
-                app.save(ctx);
-                if app.job.is_none() {
-                    app.close_after_save = false; // save dialog cancelled
-                }
+                // armed only if the save really started (not cancelled / refused)
+                app.close_after_save = app.save(ctx);
             }
             Some(1) => {
                 app.close_prompt = false;
@@ -1515,11 +1520,8 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
         match choice {
             Some(0) => {
                 app.new_prompt = false;
-                app.new_after_save = true;
-                app.save(ctx);
-                if app.job.is_none() {
-                    app.new_after_save = false; // save dialog cancelled: stay on this plate
-                }
+                // armed only if the save really started (else stay on this plate)
+                app.new_after_save = app.save(ctx);
             }
             Some(1) => {
                 app.new_prompt = false;

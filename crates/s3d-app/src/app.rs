@@ -268,8 +268,30 @@ pub enum CutKeep {
 pub struct CutState {
     pub axis: usize,
     pub offset: f32,
+    /// The plane tipped about the two other axes (in their order after `axis`), degrees.
+    pub tilt: [f32; 2],
     pub keep: CutKeep,
     pub conn: s3d_core::connectors::ConnectorOptions,
+}
+
+impl CutState {
+    /// The two axes the plane can be tipped about.
+    pub fn tilt_axes(&self) -> (usize, usize) {
+        ((self.axis + 1) % 3, (self.axis + 2) % 3)
+    }
+
+    /// How the axis-aligned plane is tipped.
+    pub fn rotation(&self) -> Quat {
+        let (i, j) = self.tilt_axes();
+        Quat::from_axis_angle(Vec3::AXES[i], self.tilt[0].to_radians()) * Quat::from_axis_angle(Vec3::AXES[j], self.tilt[1].to_radians())
+    }
+
+    /// The plane through `centre` (moved to `offset` along the axis): (point, normal).
+    pub fn plane(&self, centre: Vec3) -> (Vec3, Vec3) {
+        let mut p = centre;
+        p[self.axis] = self.offset;
+        (p, self.rotation() * Vec3::AXES[self.axis])
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -478,6 +500,10 @@ pub enum JobOutput {
     },
     Saved {
         path: PathBuf,
+        /// The whole project as a 3MF (not an export): it becomes the current file.
+        project: bool,
+        /// `edit_gen` when the save started.
+        gen: u64,
     },
     /// A file written for another program (a slicer), opened there if one is given.
     Exported {
@@ -492,6 +518,36 @@ pub struct Job {
     pub label: String,
     pub rx: Receiver<JobOutput>,
     pub started: Instant,
+    /// False for saves: the file is being written and can't be stopped half-way.
+    pub cancellable: bool,
+    /// Every object's state when the job started (results for objects changed since are
+    /// thrown away).
+    inputs: HashMap<ObjectId, InputState>,
+}
+
+/// What a background result depends on: mesh, paint and placement.
+type InputState = (u64, u64, Transform);
+
+fn input_state(o: &s3d_core::Object) -> InputState {
+    (o.mesh.id, o.mesh.paint_rev, o.transform)
+}
+
+fn snapshot_inputs(scene: &Scene) -> HashMap<ObjectId, InputState> {
+    scene.objects.iter().map(|o| (o.id, input_state(o))).collect()
+}
+
+/// Whether any of `ids` was edited, moved, deleted or undone since `before` was taken.
+fn inputs_changed(before: &HashMap<ObjectId, InputState>, now: &Scene, ids: &[ObjectId]) -> bool {
+    ids.iter().any(|id| before.get(id) != now.get(*id).map(input_state).as_ref())
+}
+
+/// The objects a result replaces.
+fn output_inputs(out: &JobOutput) -> Vec<ObjectId> {
+    match out {
+        JobOutput::Replace { remove, .. } => remove.clone(),
+        JobOutput::ReplaceMeshes { meshes, .. } => meshes.iter().map(|m| m.0).collect(),
+        _ => vec![],
+    }
 }
 
 
@@ -536,7 +592,8 @@ pub struct App {
     pub pos_ref: PosRef,
     pub lock_ratio: bool,
     pub pending_edit: Option<String>,
-    pub report_cache: Option<(u64, MeshReport)>,
+    /// Health panel: (object, mesh id, placement) it was computed for.
+    pub report_cache: Option<((ObjectId, u64, Transform), MeshReport)>,
     pub toasts: crate::toasts::Toasts,
     pub job: Option<Job>,
     pub current_file: Option<PathBuf>,
@@ -610,6 +667,8 @@ pub struct App {
     /// Objects drawn see-through this frame (they overlap the selection).
     pub see_through: Vec<ObjectId>,
     pub holes: crate::holes::HoleCache,
+    /// When the "too big for the graphics card" notice was last shown.
+    pub oversize_said: Option<Instant>,
 }
 
 impl App {
@@ -641,7 +700,7 @@ impl App {
             last_tool: Tool::Select,
             panel_for_tool: false,
             measure: MeasureState { snap_vertices: true, target: 10.0, tube_d: 3.0, ..Default::default() },
-            cut: CutState { axis: 2, offset: 0.0, keep: CutKeep::Both, conn: Default::default() },
+            cut: CutState { axis: 2, offset: 0.0, tilt: [0.0; 2], keep: CutKeep::Both, conn: Default::default() },
             mesh_tools: MeshTools::default(),
             array: ArrayParams {
                 count: [3, 1, 1],
@@ -720,6 +779,7 @@ impl App {
             place_hover: None,
             see_through: vec![],
             holes: Default::default(),
+            oversize_said: None,
             encode_srgb,
         };
         app.text_rt.load_fonts();
@@ -786,10 +846,29 @@ impl App {
 
     // ---------- background jobs ----------
 
-    pub fn spawn_job(&mut self, ctx: &egui::Context, label: impl Into<String>, f: impl FnOnce(&Progress) -> JobOutput + Send + 'static) {
+    /// Run `f` in the background. Returns false (and says so) if another job is running.
+    pub fn spawn_job<F>(&mut self, ctx: &egui::Context, label: impl Into<String>, f: F) -> bool
+    where
+        F: FnOnce(&Progress) -> JobOutput + Send + 'static,
+    {
+        self.start_job(ctx, label.into(), true, f)
+    }
+
+    /// A job that writes a file: it can't be cancelled, so there is never a second writer.
+    pub fn spawn_write<F>(&mut self, ctx: &egui::Context, label: impl Into<String>, f: F) -> bool
+    where
+        F: FnOnce(&Progress) -> JobOutput + Send + 'static,
+    {
+        self.start_job(ctx, label.into(), false, f)
+    }
+
+    fn start_job<F>(&mut self, ctx: &egui::Context, label: String, cancellable: bool, f: F) -> bool
+    where
+        F: FnOnce(&Progress) -> JobOutput + Send + 'static,
+    {
         if self.job.is_some() {
             self.error("Another operation is still running");
-            return;
+            return false;
         }
         let (tx, rx) = channel();
         let ctx = ctx.clone();
@@ -801,16 +880,23 @@ impl App {
             let _ = tx.send(out);
             ctx.request_repaint();
         });
-        self.job = Some(Job { progress, label: label.into(), rx, started: Instant::now() });
+        let inputs = snapshot_inputs(&self.scene);
+        self.job = Some(Job { progress, label, rx, started: Instant::now(), cancellable, inputs });
+        true
     }
 
     /// Stop the running operation. Work that can't be interrupted (booleans) finishes
-    /// in the background and its result is discarded.
+    /// in the background and its result is discarded. Saves run to the end.
     pub fn cancel_job(&mut self) {
+        if self.job.as_ref().is_some_and(|j| !j.cancellable) {
+            self.note("Saving can't be stopped half-way — it finishes in a moment");
+            return;
+        }
         if let Some(j) = self.job.take() {
             j.progress.cancel();
             self.close_after_save = false;
             self.new_after_save = false;
+            self.pending_recovery_target = None;
             self.note(format!("Cancelled: {}", j.label.trim_end_matches('…')));
         }
     }
@@ -818,8 +904,16 @@ impl App {
     pub fn poll_job(&mut self) {
         let Some(job) = &self.job else { return };
         let Ok(out) = job.rx.try_recv() else { return };
+        let job = self.job.take().unwrap();
         let elapsed = job.started.elapsed().as_secs_f32();
-        self.job = None;
+        // the objects it worked on were edited, moved, deleted or undone meanwhile
+        if inputs_changed(&job.inputs, &self.scene, &output_inputs(&out)) {
+            self.error(format!(
+                "{}: result discarded — the objects changed while it was running. Run it again.",
+                job.label.trim_end_matches('…')
+            ));
+            return;
+        }
         self.apply_output(out, elapsed);
     }
 
@@ -829,11 +923,16 @@ impl App {
             JobOutput::Imported { groups } => {
                 self.checkpoint("Import");
                 let mut sel = vec![];
+                let paths: Vec<PathBuf> = groups.iter().map(|g| g.0.clone()).collect();
                 for (path, objects) in groups {
                     sel.extend(self.finish_import(objects, &path));
                 }
                 self.selection = sel;
                 if let Some(orig) = self.pending_recovery_target.take() {
+                    // ours now: the next autosave (or a save) replaces the crashed session's files
+                    for p in &paths {
+                        crate::autosave::adopt(p);
+                    }
                     self.current_file = orig;
                     self.dirty = true;
                     self.info("Recovered unsaved work — save it to keep it");
@@ -896,16 +995,18 @@ impl App {
                 self.report_cache = None;
                 self.info(format!("{message} ({elapsed:.1}s)"));
             }
-            JobOutput::Saved { path } => {
+            JobOutput::Saved { path, project, gen } => {
                 self.info(format!("Saved {}", path.display()));
-                if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("3mf")) {
+                // an export (selection, other format, print file) leaves the project as it was
+                if project {
                     self.current_file = Some(path.clone());
-                    self.dirty = false;
-                }
-                self.push_recent(path);
-                if !self.dirty {
-                    crate::autosave::clear();
-                    self.autosaved_gen = self.edit_gen;
+                    self.push_recent(path);
+                    // edits made while it was being written aren't in the file
+                    if gen == self.edit_gen {
+                        self.dirty = false;
+                        crate::autosave::clear();
+                        self.autosaved_gen = self.edit_gen;
+                    }
                 }
                 if self.close_after_save {
                     self.allow_close = true;
@@ -926,6 +1027,7 @@ impl App {
             JobOutput::Error(e) => {
                 self.close_after_save = false;
                 self.new_after_save = false;
+                self.pending_recovery_target = None;
                 if e != "cancelled" {
                     self.error(e)
                 }
@@ -955,14 +1057,15 @@ impl App {
         }
     }
 
-    pub fn import_files(&mut self, files: Vec<PathBuf>, ctx: &egui::Context) {
+    /// Returns whether a load was started.
+    pub fn import_files(&mut self, files: Vec<PathBuf>, ctx: &egui::Context) -> bool {
         // pictures open the picture → 3D tool
         let (images, files): (Vec<PathBuf>, Vec<PathBuf>) = files.into_iter().partition(|f| s3d_core::image3d::is_image_path(f));
         if let Some(img) = images.into_iter().next() {
             self.open_image(img, ctx);
         }
         if files.is_empty() {
-            return;
+            return false;
         }
         let label =
             format!("Loading {}", files.iter().map(|f| f.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>().join(", "));
@@ -978,7 +1081,7 @@ impl App {
                 }
             }
             JobOutput::Imported { groups }
-        });
+        })
     }
 
     fn finish_import(&mut self, objects: Vec<IoObject>, path: &Path) -> Vec<ObjectId> {
@@ -1070,10 +1173,11 @@ impl App {
             names.insert(g.id, n);
         }
         let group = |o: &s3d_core::Object| o.group.and_then(|g| names.get(&g).cloned());
+        let picked = only_selected.then(|| self.export_selection());
         self.scene
             .objects
             .iter()
-            .filter(|o| if project { true } else { o.visible && (!only_selected || self.selection.contains(&o.id)) })
+            .filter(|o| if project { true } else { o.visible && picked.as_ref().is_none_or(|p| p.contains(&o.id)) })
             .map(|o| {
                 if project {
                     IoObject {
@@ -1096,13 +1200,31 @@ impl App {
             .collect()
     }
 
-    pub fn save_as_dialog(&mut self, ctx: &egui::Context, only_selected: bool) {
-        let default = self
-            .current_file
-            .as_ref()
-            .and_then(|p| p.file_stem())
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "model".into());
+    /// The selection for an export: with the visible holes that cut the selected solids
+    /// (else the slicer would get them uncut).
+    pub fn export_selection(&self) -> HashSet<ObjectId> {
+        let mut ids: HashSet<ObjectId> = self.selection.iter().copied().collect();
+        let solids: Vec<Aabb> =
+            self.selection.iter().filter_map(|id| self.scene.get(*id)).filter(|o| o.visible && !o.hole).map(|o| o.world_bounds()).collect();
+        for h in self.scene.objects.iter().filter(|o| o.visible && o.hole) {
+            let hb = h.world_bounds();
+            if solids.iter().any(|s| io::overlaps(s, &hb)) {
+                ids.insert(h.id);
+            }
+        }
+        ids
+    }
+
+    /// The file name (no extension) offered for a save; exports get their own so they
+    /// don't overwrite the project.
+    pub fn default_file_name(&self, suffix: &str) -> String {
+        let stem = self.current_file.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned());
+        format!("{}{suffix}", stem.as_deref().unwrap_or("model"))
+    }
+
+    /// Returns whether a save was started.
+    pub fn save_as_dialog(&mut self, ctx: &egui::Context, only_selected: bool) -> bool {
+        let default = self.default_file_name(if only_selected { "-selection" } else { "" });
         let Some(path) = rfd::FileDialog::new()
             .add_filter("3MF (keeps objects & colours)", &["3mf"])
             .add_filter("STL (binary)", &["stl"])
@@ -1111,31 +1233,35 @@ impl App {
             .set_file_name(format!("{default}.3mf"))
             .save_file()
         else {
-            return;
+            return false;
         };
         let path = if Format::from_path(&path).is_none() { path.with_extension("3mf") } else { path };
-        self.save_to(ctx, path, only_selected);
+        self.save_to(ctx, path, only_selected, !only_selected)
     }
 
-    pub fn save(&mut self, ctx: &egui::Context) {
+    /// Ctrl+S. Returns whether a save was started.
+    pub fn save(&mut self, ctx: &egui::Context) -> bool {
         match self.current_file.clone() {
-            Some(p) => self.save_to(ctx, p, false),
+            Some(p) => self.save_to(ctx, p, false, true),
             None => self.save_as_dialog(ctx, false),
         }
     }
 
-    pub fn save_to(&mut self, ctx: &egui::Context, path: PathBuf, only_selected: bool) {
-        let project = !only_selected && Format::from_path(&path) == Some(Format::ThreeMf);
+    /// Write a file. `as_project`: a full 3MF becomes the current file (otherwise it's an
+    /// export). Returns whether the save was started.
+    pub fn save_to(&mut self, ctx: &egui::Context, path: PathBuf, only_selected: bool, as_project: bool) -> bool {
+        let project = as_project && !only_selected && Format::from_path(&path) == Some(Format::ThreeMf);
         let objs = self.export_objects(only_selected, project);
         if objs.is_empty() {
             self.error("Nothing to save");
-            return;
+            return false;
         }
         let opts = io::SaveOptions { cut_holes: self.settings.holes_cut, thumbnail: true };
-        self.spawn_job(ctx, format!("Saving {}", path.display()), move |_p| match io::save_with(&path, &objs, opts) {
-            Ok(()) => JobOutput::Saved { path },
+        let gen = self.edit_gen;
+        self.spawn_write(ctx, format!("Saving {}", path.display()), move |_p| match io::save_with(&path, &objs, opts) {
+            Ok(()) => JobOutput::Saved { path, project, gen },
             Err(e) => JobOutput::Error(format!("Save failed: {e}")),
-        });
+        })
     }
 
     /// New plate (Ctrl+N): asks to save unsaved work first.
@@ -1742,7 +1868,13 @@ impl App {
 
     fn tick_autosave(&mut self, ctx: &egui::Context) {
         let mins = self.settings.autosave_minutes;
-        if mins <= 0.0 || self.edit_gen == self.autosaved_gen || self.autosave_busy.load(Ordering::Relaxed) {
+        // not while the recovery question is open (that work isn't loaded yet)
+        if mins <= 0.0 || self.edit_gen == self.autosaved_gen || self.autosave_busy.load(Ordering::Relaxed) || self.recovery.is_some() {
+            return;
+        }
+        // not in the middle of a drag: it would save the half-way state (the next one
+        // after it has the end result, as the drag's edit is still unsaved)
+        if self.gizmo_dragging || !matches!(self.drag, DragMode::None) || ctx.input(|i| i.pointer.any_down()) {
             return;
         }
         let wait = mins * 60.0 - self.last_autosave.elapsed().as_secs_f32();
@@ -1758,9 +1890,11 @@ impl App {
     }
 
     pub fn recover(&mut self, ctx: &egui::Context) {
-        if let Some(r) = self.recovery.take() {
-            let original = r.original.clone();
-            self.import_files(vec![r.file], ctx);
+        let Some(r) = &self.recovery else { return };
+        let (file, original) = (r.file.clone(), r.original.clone());
+        // refused (another job running): the question stays open
+        if self.import_files(vec![file], ctx) {
+            self.recovery = None;
             // after loading, treat as unsaved work belonging to the original file
             self.pending_recovery_target = Some(original);
         }
@@ -1776,11 +1910,32 @@ impl App {
         }
     }
 
+    /// The viewport left something out of a model too big for the graphics card: say so.
+    fn oversize_notice(&mut self) {
+        use crate::render::{OVERSIZE, OVERSIZE_MESH, OVERSIZE_PAINT, OVERSIZE_WIRE};
+        let o = OVERSIZE.swap(0, Ordering::Relaxed);
+        // (it is rebuilt often while sculpting: say it now and then, not every frame)
+        if o == 0 || self.oversize_said.is_some_and(|t| t.elapsed().as_secs() < 60) {
+            return;
+        }
+        self.oversize_said = Some(Instant::now());
+        let kept = "it is kept and saved as it is";
+        if o & OVERSIZE_MESH != 0 {
+            self.error(format!("A model is too big for this graphics card to show — {kept}. Simplify it to see it."));
+        } else if o & OVERSIZE_PAINT != 0 {
+            self.error(format!("A painted model is too big for this graphics card to show its paint — {kept}."));
+        }
+        if o & OVERSIZE_WIRE != 0 {
+            self.note("Wireframe left out for a very large model");
+        }
+    }
+
     /// Cached analysis of the primary selection's local mesh.
     pub fn primary_report(&mut self) -> Option<MeshReport> {
         let id = *self.selection.first()?;
         let o = self.scene.get(id)?;
-        let mid = o.mesh.id;
+        // world volume / area / bounds also follow the placement
+        let mid = (id, o.mesh.id, o.transform);
         if self.report_cache.as_ref().map(|c| c.0) != Some(mid) {
             let mut r = analyze(&o.mesh.mesh);
             // volume/area/bounds in world units
@@ -1797,6 +1952,7 @@ impl App {
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_job();
+        self.oversize_notice();
         self.poll_updates(ctx);
         self.tick_preview(ctx);
         self.tick_text(ctx);
@@ -1811,8 +1967,9 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
         // finish coalesced edits once nothing is being dragged or typed into
-        if !ctx.egui_is_using_pointer() && !ctx.egui_wants_keyboard_input() {
-            self.pending_edit = None;
+        // (its checkpoint was at the start: count the end too, so autosave sees the result)
+        if !ctx.egui_is_using_pointer() && !ctx.egui_wants_keyboard_input() && self.pending_edit.take().is_some() {
+            self.edit_gen += 1;
         }
         // drag & drop
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
@@ -1848,7 +2005,7 @@ impl eframe::App for App {
     fn on_exit(&mut self) {
         // a clean exit leaves nothing to recover
         if !self.dirty || self.allow_close {
-            crate::autosave::clear();
+            crate::autosave::shutdown();
         }
     }
 }
@@ -1880,11 +2037,19 @@ pub fn primitive_label(p: &Primitive) -> String {
 /// Print check of one object: what it was computed for, and the coloured copy to draw.
 pub struct CheckEntry {
     key: CheckKey,
+    /// When `key` last changed: the check starts once it has been still for a moment.
+    changed: Instant,
     pub result: Option<(MeshHandle, s3d_core::printcheck::CheckStats)>,
-    pending: Option<std::sync::mpsc::Receiver<(MeshHandle, s3d_core::printcheck::CheckStats)>>,
+    /// The one check running for this object (replaced, not added to, when it moves on).
+    pending: Option<crate::preview::BgTask<(MeshHandle, s3d_core::printcheck::CheckStats)>>,
+    /// The check crashed for `key`: not tried again until something changes.
+    failed: bool,
 }
 
 type CheckKey = (u64, [i32; 9], u32, u32);
+
+/// How long an object must stay put before its print check starts.
+const CHECK_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
 
 pub const CHECK_COLORS: [(u8, [u8; 3], &str); 3] = [
     (s3d_core::printcheck::ISLAND, [214, 60, 214], "Islands"),
@@ -1895,7 +2060,7 @@ pub const CHECK_COLORS: [(u8, [u8; 3], &str); 3] = [
 impl App {
     /// The print-check colouring of `mesh` placed by `m`: computed in the background, so
     /// `None` until it's ready.
-    pub fn check_display(&mut self, id: ObjectId, mesh: &MeshHandle, m: &Mat4) -> Option<MeshHandle> {
+    pub fn check_display(&mut self, ctx: &egui::Context, id: ObjectId, mesh: &MeshHandle, m: &Mat4) -> Option<MeshHandle> {
         let q = |v: f32| (v * 1000.0).round() as i32;
         let c = m.to_cols_array();
         let key: CheckKey = (
@@ -1904,14 +2069,24 @@ impl App {
             self.settings.check.overhang_deg.to_bits(),
             self.settings.check.min_wall.to_bits(),
         );
-        let e = self.check_cache.entry(id).or_insert(CheckEntry { key, result: None, pending: None });
-        if e.key != key || (e.result.is_none() && e.pending.is_none()) {
+        // rotating / scaling / sculpting: wait until it stops
+        let moving = self.gizmo_dragging || matches!(self.drag, DragMode::Move { .. } | DragMode::Sculpt);
+        let now = Instant::now();
+        let long_ago = now.checked_sub(CHECK_SETTLE).unwrap_or(now);
+        let e = self.check_cache.entry(id).or_insert(CheckEntry { key, changed: long_ago, result: None, pending: None, failed: false });
+        if e.key != key {
             e.key = key;
+            e.changed = now;
             e.result = None;
-            let (tx, rx) = std::sync::mpsc::channel();
-            e.pending = Some(rx);
+            e.pending = None; // superseded (dropping it cancels it)
+            e.failed = false;
+        }
+        if moving {
+            e.changed = now;
+        }
+        if e.result.is_none() && e.pending.is_none() && !e.failed && e.changed.elapsed() >= CHECK_SETTLE {
             let (h, xf, opts) = (mesh.clone(), *m, self.settings.check);
-            std::thread::spawn(move || {
+            e.pending = Some(crate::preview::BgTask::spawn(ctx, 0, move |_p| {
                 let bvh = h.bvh();
                 let (flags, stats) = s3d_core::printcheck::check(&h.mesh, &xf, &opts, bvh.as_deref());
                 let mut painted = (*h.mesh).clone();
@@ -1922,24 +2097,69 @@ impl App {
                         None => 0,
                     })
                     .collect();
-                let _ = tx.send((MeshHandle::new(painted), stats));
-            });
+                (MeshHandle::new(painted), stats)
+            }));
         }
-        if let Some(rx) = &e.pending {
-            match rx.try_recv() {
-                Ok(r) => {
-                    e.result = Some(r);
-                    e.pending = None;
-                }
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => e.pending = None,
-                Err(_) => {}
+        match e.pending.as_ref().and_then(|t| t.poll()) {
+            Some(Some(r)) => {
+                e.result = Some(r);
+                e.pending = None;
             }
+            Some(None) => {
+                log::warn!("print check crashed on object {id}");
+                e.pending = None;
+                e.failed = true;
+            }
+            None => {}
         }
         e.result.as_ref().map(|r| r.0.clone())
     }
 
-    /// Whether some print checks are still being computed.
+    /// Whether some print checks are still being computed (or waiting to start).
     pub fn checks_pending(&self) -> bool {
-        self.check_cache.values().any(|e| e.pending.is_some())
+        self.check_cache.values().any(|e| e.pending.is_some() || (e.result.is_none() && !e.failed))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn results_for_changed_inputs_are_noticed() {
+        let mut s = Scene::default();
+        let cube = || s3d_core::primitives::cuboid(Vec3::ONE);
+        let a = s.add_object("a", cube(), Transform::default(), None);
+        let b = s.add_object("b", cube(), Transform::default(), None);
+        let before = snapshot_inputs(&s);
+        assert!(!inputs_changed(&before, &s, &[a, b]));
+        // an unrelated object moving doesn't matter
+        s.get_mut(b).unwrap().transform.translation.x = 5.0;
+        assert!(!inputs_changed(&before, &s, &[a]));
+        assert!(inputs_changed(&before, &s, &[b]));
+        // a new mesh (edit / undo) or a deleted object does
+        s.get_mut(a).unwrap().mesh = MeshHandle::new(cube());
+        assert!(inputs_changed(&before, &s, &[a]));
+        let c = s.add_object("c", cube(), Transform::default(), None);
+        let before = snapshot_inputs(&s);
+        s.remove(c);
+        assert!(inputs_changed(&before, &s, &[c]));
+    }
+
+    #[test]
+    fn cut_plane_tilts_about_the_selection() {
+        let mut c = CutState { axis: 2, offset: 3.0, tilt: [0.0; 2], keep: CutKeep::Both, conn: Default::default() };
+        let (p, n) = c.plane(Vec3::new(10.0, 20.0, 0.0));
+        assert_eq!(n, Vec3::Z);
+        assert_eq!(p, Vec3::new(10.0, 20.0, 3.0));
+        // 90° about X turns the Z plane's normal to -Y
+        c.tilt = [90.0, 0.0];
+        let (_, n) = c.plane(Vec3::ZERO);
+        assert!((n - -Vec3::Y).length() < 1e-5, "{n}");
+        // X plane tips about Y and Z
+        c.axis = 0;
+        c.tilt = [0.0, 45.0];
+        let (_, n) = c.plane(Vec3::ZERO);
+        assert!((n - Vec3::new(1.0, 1.0, 0.0).normalize()).length() < 1e-5, "{n}");
     }
 }

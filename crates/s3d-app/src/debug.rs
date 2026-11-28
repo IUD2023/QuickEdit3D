@@ -67,7 +67,7 @@ pub fn frame(app: &mut App, ui: &egui::Ui, p: Probe) {
     };
     let layer = latest.and_then(|pos| ctx.layer_id_at(pos)).map(|l| format!("{:?}", l.order)).unwrap_or("-".into());
     let fresh = latest.and_then(|pos| {
-        let v = egui::Rect::from(r.rect);
+        let v = r.rect;
         if !v.contains(pos) {
             return None;
         }

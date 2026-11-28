@@ -39,9 +39,19 @@ fn main() -> eframe::Result {
     if let Some(icon) = icons::window_icon() {
         vp = vp.with_icon(icon);
     }
+    // big (painted) meshes need big buffers: ask for what the GPU can do, not wgpu's
+    // portable 256 MiB default
+    let mut setup = egui_wgpu::WgpuSetupCreateNew::without_display_handle();
+    let base = setup.device_descriptor.clone();
+    setup.device_descriptor = std::sync::Arc::new(move |adapter| {
+        let mut d = base(adapter);
+        d.required_limits.max_buffer_size = adapter.limits().max_buffer_size;
+        d
+    });
     let options = eframe::NativeOptions {
         viewport: vp.with_inner_size([1400.0, 900.0]).with_min_inner_size([800.0, 500.0]).with_drag_and_drop(true),
         renderer: eframe::Renderer::Wgpu,
+        wgpu_options: egui_wgpu::WgpuConfiguration { wgpu_setup: egui_wgpu::WgpuSetup::CreateNew(setup), ..Default::default() },
         depth_buffer: 24,
         multisampling: render::MSAA as u16,
         ..Default::default()
