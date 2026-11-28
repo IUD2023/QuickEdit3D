@@ -28,17 +28,17 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
-          Copy-Item target/release/simply3d.exe, LICENSE dist/
-          Compress-Archive dist/* Simply3D-windows-x64.zip
+          Copy-Item target/release/quickedit3d.exe, LICENSE dist/
+          Compress-Archive dist/* QuickEdit3D-windows-x64.zip
       - uses: actions/upload-artifact@v7
         with:
-          name: Simply3D-windows-x64
-          path: Simply3D-windows-x64.zip
+          name: QuickEdit3D-windows-x64
+          path: QuickEdit3D-windows-x64.zip
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          files: Simply3D-windows-x64.zip
+          files: QuickEdit3D-windows-x64.zip
 
   linux:
     # the oldest supported Ubuntu: the program then runs on any distro with glibc 2.35 or
@@ -58,22 +58,22 @@ jobs:
         run: cargo build --release
       - name: Package
         run: |
-          mkdir -p dist/Simply3D
-          cp target/release/simply3d dist/Simply3D/
-          strip dist/Simply3D/simply3d
-          cp packaging/linux/install.sh packaging/linux/simply3d.desktop LICENSE dist/Simply3D/
-          cp crates/s3d-app/icons/logo.png dist/Simply3D/simply3d.png
-          chmod +x dist/Simply3D/simply3d dist/Simply3D/install.sh
-          tar -C dist -czf Simply3D-linux-x64.tar.gz Simply3D
+          mkdir -p dist/QuickEdit3D
+          cp target/release/quickedit3d dist/QuickEdit3D/
+          strip dist/QuickEdit3D/quickedit3d
+          cp packaging/linux/install.sh packaging/linux/quickedit3d.desktop LICENSE dist/QuickEdit3D/
+          cp crates/s3d-app/icons/logo.png dist/QuickEdit3D/quickedit3d.png
+          chmod +x dist/QuickEdit3D/quickedit3d dist/QuickEdit3D/install.sh
+          tar -C dist -czf QuickEdit3D-linux-x64.tar.gz QuickEdit3D
       - uses: actions/upload-artifact@v7
         with:
-          name: Simply3D-linux-x64
-          path: Simply3D-linux-x64.tar.gz
+          name: QuickEdit3D-linux-x64
+          path: QuickEdit3D-linux-x64.tar.gz
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3
         with:
-          files: Simply3D-linux-x64.tar.gz
+          files: QuickEdit3D-linux-x64.tar.gz
 
   # A new version number in Cargo.toml publishes itself: once both builds pass, the
   # vX.Y.Z tag and release are created with both downloads and the notes from
@@ -114,5 +114,5 @@ jobs:
           tag="${{ steps.v.outputs.tag }}"
           notes="release-notes/$tag.txt"
           if [ -f "$notes" ]; then set -- --notes-file "$notes"; else set -- --generate-notes; fi
-          gh release create "$tag" dist/Simply3D-windows-x64.zip dist/Simply3D-linux-x64.tar.gz \
-            --target "$GITHUB_SHA" --title "Simply3D $tag" "$@"
+          gh release create "$tag" dist/QuickEdit3D-windows-x64.zip dist/QuickEdit3D-linux-x64.tar.gz \
+            --target "$GITHUB_SHA" --title "QuickEdit3D $tag" "$@"

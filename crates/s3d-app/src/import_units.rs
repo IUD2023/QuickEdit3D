@@ -261,7 +261,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 ui.weak(ask.files.join(", "));
                 ui.weak(tr("The unit is used for all of them; the sizes are of the largest."));
             }
-            ui.weak(tr("STL, OBJ and PLY files don't say their unit; Simply3D reads them as millimetres."));
+            ui.weak(tr("STL, OBJ and PLY files don't say their unit; QuickEdit3D reads them as millimetres."));
             ui.add_space(4.0);
             egui::Grid::new("units_grid").num_columns(2).show(ui, |ui| {
                 for u in Unit::ALL {

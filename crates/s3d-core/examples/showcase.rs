@@ -162,7 +162,7 @@ fn main() {
     let text = s3d_core::text::text_mesh(
         &font,
         0,
-        &s3d_core::text::TextOptions { text: "Simply3D".into(), size: 14.0, depth: 4.0, ..Default::default() },
+        &s3d_core::text::TextOptions { text: "QuickEdit3D".into(), size: 14.0, depth: 4.0, ..Default::default() },
     )
     .unwrap();
     let base = beveled_box(Vec3::new(100.0, 28.0, 4.0), 1.5, 4, false);

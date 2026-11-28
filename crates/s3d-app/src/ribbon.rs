@@ -356,7 +356,7 @@ pub fn top(app: &mut App, ui: &mut Ui) {
                 ui.add(icons::logo(20.0));
             }
             if !no_name {
-                ui.label(RichText::new("Simply3D").strong());
+                ui.label(RichText::new("QuickEdit3D").strong());
             }
             ui.add_space(if no_name { 6.0 } else { 14.0 });
             for t in RibbonTab::ALL {
@@ -385,7 +385,7 @@ pub fn top(app: &mut App, ui: &mut Ui) {
                     let b = egui::Button::image_and_text(icons::image("download", 15.0, ACCENT), RichText::new(label).color(ACCENT))
                         .min_size(Vec2::new(0.0, 26.0))
                         .corner_radius(13.0);
-                    if ui.add(b).on_hover_text(trf!("Simply3D v{} is available: see what's new", r.version)).clicked() {
+                    if ui.add(b).on_hover_text(trf!("QuickEdit3D v{} is available: see what's new", r.version)).clicked() {
                         app.updates.show = !app.updates.show;
                     }
                 }
@@ -512,7 +512,7 @@ fn app_menu(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
     if ui.button(tr("Settings…")).clicked() {
         app.show_settings = true;
     }
-    if ui.button(tr("About Simply3D")).clicked() {
+    if ui.button(tr("About QuickEdit3D")).clicked() {
         app.show_about = true;
     }
     if ui.button(tr("Quit")).clicked() {
@@ -1071,7 +1071,7 @@ pub fn start_card(app: &mut App, ui: &mut Ui, view: Rect) {
                 ui.horizontal(|ui| {
                     ui.add(icons::logo(56.0));
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("Simply3D").size(22.0).strong());
+                        ui.label(RichText::new("QuickEdit3D").size(22.0).strong());
                         ui.label(RichText::new(tr("Make it, fix it, print it.")).color(weak(ui)));
                     });
                 });

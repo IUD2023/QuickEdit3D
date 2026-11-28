@@ -1,7 +1,7 @@
 //! Copy / cut / paste of objects, also between projects and between running instances.
 //!
 //! A copy is kept in memory and written (in the background) to `clipboard.3mf` in the
-//! settings folder, as a Simply3D project, so meshes, paint, colours, names, placements,
+//! settings folder, as a QuickEdit3D project, so meshes, paint, colours, names, placements,
 //! generator settings, holes and groups all come back. Next to it `clipboard.id` names
 //! the copy that's in the file: a paste uses the memory when the file still holds this
 //! instance's last copy (or is still being written), and reads the file otherwise.
@@ -36,7 +36,7 @@ static PENDING: AtomicUsize = AtomicUsize::new(0);
 static WRITING: Mutex<()> = Mutex::new(());
 
 fn dir() -> Option<PathBuf> {
-    eframe::storage_dir("Simply3D")
+    eframe::storage_dir("QuickEdit3D")
 }
 fn model_path(d: &std::path::Path) -> PathBuf {
     d.join("clipboard.3mf")
@@ -218,7 +218,7 @@ impl App {
         }
         // Ctrl+V arrives only as a paste of text: leave some on the system clipboard
         let names: Vec<&str> = objects.iter().take(5).map(|o| o.name.as_str()).collect();
-        ctx.copy_text(format!("Simply3D: {}{}", names.join(", "), if n > 5 { ", …" } else { "" }));
+        ctx.copy_text(format!("QuickEdit3D: {}{}", names.join(", "), if n > 5 { ", …" } else { "" }));
         store(objects);
         n
     }

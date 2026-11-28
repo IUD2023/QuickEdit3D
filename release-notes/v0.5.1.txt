@@ -1,0 +1,14 @@
+A new name, copy and paste for objects, and units on import.
+
+### What's new
+- **New name: QuickEdit3D** (this fork of p3tr0s/Simply3D was called Simply3D up to 0.5.0), with a new icon. On the first start, settings, recent files and language files are carried over from Simply3D; the Simply3D folder is left as it was. Simply3D's 3MF projects open as before.
+- **Copy, cut and paste (Ctrl+C / Ctrl+X / Ctrl+V):** objects with their paint, colours, shape settings, holes and groups, also into another project or a second window. Pasted objects go back where they were copied from if that spot is free, otherwise beside it. Also in the right-click menu and the command search.
+- **Units on import:** STL, OBJ and PLY files don't store their unit. When a model looks too small or too big, a small window asks whether it was in millimetres, centimetres, metres or inches, with the size each gives and a warning when it won't fit the printer (one undo step). Settings: ask always, only when the size looks wrong (default), or never.
+
+### Other
+- `QUICKEDIT3D_LANG=cs` starts the program in a language for one run (was `SIMPLY3D_LANG`).
+- The build uses the current GitHub Actions (Node.js 24).
+
+### Download
+- **Windows:** `QuickEdit3D-windows-x64.zip` — unzip and run `quickedit3d.exe` (64-bit Windows 10/11).
+- **Linux:** `QuickEdit3D-linux-x64.tar.gz` — unpack and run `./quickedit3d`, or `./install.sh` to add it to your applications menu.

@@ -1444,7 +1444,7 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
                 .and_then(|p| p.file_name())
                 .map(|f| f.to_string_lossy().into_owned())
                 .unwrap_or_else(|| tr("an untitled project").into());
-            ui.label(trf!("Simply3D didn't close normally last time. An autosave of {} from {} ago is available.", what, age));
+            ui.label(trf!("QuickEdit3D didn't close normally last time. An autosave of {} from {} ago is available.", what, age));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if ui.button(RichText::new(tr("Recover")).strong()).clicked() {
@@ -1655,7 +1655,7 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
             ui.checkbox(&mut app.settings.drag_moves_objects, tr("Left-drag on an object moves it"));
             ui.separator();
             ui.checkbox(&mut app.settings.check_updates, tr("Check for a new version at start-up"))
-                .on_hover_text(tr("At most once a day, Simply3D asks GitHub for the latest release. Nothing else is sent."));
+                .on_hover_text(tr("At most once a day, QuickEdit3D asks GitHub for the latest release. Nothing else is sent."));
             ui.separator();
             ui.label(RichText::new(tr("Holes in saved 3MF files")).strong());
             ui.horizontal(|ui| {
@@ -1664,7 +1664,7 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
                 ui.selectable_value(&mut app.settings.holes_cut, true, tr("Cut"))
                     .on_hover_text(tr("Cut into the model: works in every slicer (PrusaSlicer, Cura, …)"));
             });
-            ui.weak(tr("Either way Simply3D reopens the file with the holes still editable."));
+            ui.weak(tr("Either way QuickEdit3D reopens the file with the holes still editable."));
             ui.checkbox(&mut app.settings.snap_objects, tr("Snap to other objects while moving"));
             ui.separator();
             ui.label(RichText::new(tr("Ask for units when importing STL, OBJ, PLY")).strong());
@@ -1818,11 +1818,11 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
 
     if app.show_about {
         let mut open = true;
-        egui::Window::new(tr("About Simply3D")).id(egui::Id::new("about_window")).open(&mut open).resizable(false).show(ctx, |ui| {
+        egui::Window::new(tr("About QuickEdit3D")).id(egui::Id::new("about_window")).open(&mut open).resizable(false).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.add(crate::icons::logo(56.0));
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("Simply3D").heading().strong());
+                    ui.label(RichText::new("QuickEdit3D").heading().strong());
                     ui.label(trf!("Version {}", env!("CARGO_PKG_VERSION")));
                 });
             });
@@ -1831,7 +1831,7 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
             ui.separator();
             ui.label(tr("This is a fork of Simply3D by p3tr0s, based on its version 0.4.3, with translations and fixes. Free software under the GPL v3 or later."));
             ui.horizontal(|ui| {
-                for (text, url) in [(tr("Original project"), "https://github.com/p3tr0s/Simply3D"), (tr("This fork"), "https://github.com/jpribil/Simply3D")] {
+                for (text, url) in [(tr("Original project"), "https://github.com/p3tr0s/Simply3D"), (tr("This fork"), "https://github.com/jpribil/QuickEdit3D")] {
                     if ui.link(text).on_hover_text(url).clicked() {
                         let _ = crate::updates::open_url(url);
                     }

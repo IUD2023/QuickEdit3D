@@ -169,7 +169,7 @@ pub fn handoff_dir() -> PathBuf {
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
             .unwrap_or_else(std::env::temp_dir)
     };
-    let dir = base.join("Simply3D").join("to-slicer");
+    let dir = base.join("QuickEdit3D").join("to-slicer");
     let _ = std::fs::create_dir_all(&dir);
     // files older than a day are from earlier sessions
     if let Ok(r) = std::fs::read_dir(&dir) {

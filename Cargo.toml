@@ -3,11 +3,11 @@ resolver = "2"
 members = ["crates/s3d-core", "crates/s3d-app"]
 
 [workspace.package]
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 rust-version = "1.96"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/jpribil/Simply3D"
+repository = "https://github.com/jpribil/QuickEdit3D"
 
 [profile.release]
 opt-level = 3

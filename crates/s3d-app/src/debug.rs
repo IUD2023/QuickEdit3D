@@ -1,5 +1,5 @@
 //! Input diagnostics (F12): shows what the viewport sees under the mouse each frame and
-//! logs every change to `simply3d-debug.log` next to the exe.
+//! logs every change to `quickedit3d-debug.log` next to the exe.
 
 use crate::app::App;
 use std::io::Write;
@@ -17,7 +17,7 @@ impl DebugHud {
         self.on = !self.on;
         self.last_sig.clear();
         if self.on {
-            let path = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("simply3d-debug.log")));
+            let path = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("quickedit3d-debug.log")));
             self.log = path.as_ref().and_then(|p| std::fs::File::create(p).ok());
             self.path = path;
         } else {

@@ -1,18 +1,22 @@
-<img src="crates/s3d-app/icons/logo.png" width="96" alt="Simply3D logo">
+<img src="crates/s3d-app/icons/logo.png" width="96" alt="QuickEdit3D logo">
 
-# Simply3D
+# QuickEdit3D
 
 **Simple, fast 3D modelling for 3D printing.**
 
-Simply3D is a free remake of Microsoft 3D Builder, written in Rust. It keeps 3D Builder's simple tab-and-ribbon way of working and adds the precision, repair, painting and sculpting tools 3D Builder never had. It's one portable program for Windows and Linux: nothing to install, and it handles models with millions of triangles.
+QuickEdit3D is a free remake of Microsoft 3D Builder, written in Rust. It keeps 3D Builder's simple tab-and-ribbon way of working and adds the precision, repair, painting and sculpting tools 3D Builder never had. It's one portable program for Windows and Linux: nothing to install, and it handles models with millions of triangles.
 
-![Simply3D with a mix of parts, text, textures and painted models](docs/screenshots/overview.png)
+![QuickEdit3D with a mix of parts, text, textures and painted models](docs/screenshots/overview.png)
 
-> **This is a fork.** It is based on [**p3tr0s/Simply3D**](https://github.com/p3tr0s/Simply3D) by p3tr0s, version 0.4.3 (commit [`60566c4`](https://github.com/p3tr0s/Simply3D/commit/60566c4aba05208a416871eab42c35d32e2ed082), 12 November 2026), and continues its numbering from 0.5.0. It is maintained separately at [jpribil/Simply3D](https://github.com/jpribil/Simply3D) and is not affiliated with the original project; all credit for Simply3D itself goes to its author. Like the original it is licensed under the GPL v3 or later. The full history of the original is kept in this repository.
+> **QuickEdit3D is a fork of [Simply3D](https://github.com/p3tr0s/Simply3D) by p3tr0s.** It is based on Simply3D 0.4.3 (commit [`60566c4`](https://github.com/p3tr0s/Simply3D/commit/60566c4aba05208a416871eab42c35d32e2ed082), 12 November 2026) and continues its version numbers from 0.5.0; from 0.5.1 on it is called QuickEdit3D. It is maintained separately at [jpribil/QuickEdit3D](https://github.com/jpribil/QuickEdit3D) and is not affiliated with the original project; all credit for the original program goes to its author. Like the original it is licensed under the GPL v3 or later, and the full history of the original is kept in this repository.
 
 ## What's different from the original
 
-Changes made in this fork since 0.4.3 (details in [release-notes/v0.5.0.txt](release-notes/v0.5.0.txt) and the git history):
+Changes made in this fork since Simply3D 0.4.3 (details in [release-notes](release-notes) and the git history):
+
+- **New name and icon** (0.5.1): QuickEdit3D. Settings and language files from Simply3D are carried over on the first start, and Simply3D's 3MF projects open as before.
+- **Copy, cut and paste** (0.5.1): Ctrl+C / Ctrl+X / Ctrl+V for objects, also into another project or a second window.
+- **Units on import** (0.5.1): STL, OBJ and PLY files don't store their unit; when a model looks too small or too big, the program asks whether it was in millimetres, centimetres, metres or inches.
 
 - **Languages.** The interface can be switched between English, **Czech** and **German** (Settings ▸ Language, or follow the system language). Translations are plain JSON files that can be edited outside the program, and new languages can be added by dropping a file into a folder; see [Translations](#translations).
 - **Tilted cut plane.** Cut with a plane can now tilt the plane by two angles, not only cut along X, Y or Z.
@@ -30,32 +34,32 @@ Changes made in this fork since 0.4.3 (details in [release-notes/v0.5.0.txt](rel
 - **Geometry fixes.** Repair and Simplify keep painted colours. Inner walls are found on finely tessellated models. Print check no longer reports false islands on CAD models. Voronoi patterns no longer get holes on big models. Support fins can be cancelled at any time. Nonsensical sizes no longer crash shape generators.
 - **Other fixes.** Exporting or printing only the selection now includes the holes that cut it. The print check doesn't restart on every frame while you rotate a part. Files and links open correctly even with commas in their paths. The update check looks for releases of this fork.
 
-**Co je jinak než v originále (česky):** přepínání jazyka (angličtina, čeština, němčina) s překlady v textových souborech, které jde upravovat i mimo program a přidávat nové jazyky; řez nakloněnou rovinou; bezpečnější ukládání a obnova po pádu; operace na pozadí nepřepíšou novější úpravy; opravy importu 3MF (jednotky, negativní díly ze slicerů), OBJ, PLY a STL; ochrana proti poškozeným souborům; výrazné zrychlení na velkých modelech; řada dalších oprav. Podrobnosti výše a v [release-notes/v0.5.0.txt](release-notes/v0.5.0.txt).
+**Co je jinak než v originále (česky):** nové jméno QuickEdit3D a ikona; kopírování, vyjmutí a vložení objektů (i do jiného projektu nebo okna); dotaz na jednotky při importu STL, OBJ a PLY; přepínání jazyka (angličtina, čeština, němčina) s překlady v textových souborech, které jde upravovat i mimo program a přidávat nové jazyky; řez nakloněnou rovinou; bezpečnější ukládání a obnova po pádu; operace na pozadí nepřepíšou novější úpravy; opravy importu 3MF (jednotky, negativní díly ze slicerů), OBJ, PLY a STL; ochrana proti poškozeným souborům; výrazné zrychlení na velkých modelech; řada dalších oprav. Podrobnosti výše a v [release-notes/v0.5.0.txt](release-notes/v0.5.0.txt).
 
 ## Download
 
-Get it from the [Releases](https://github.com/jpribil/Simply3D/releases) page.
+Get it from the [Releases](https://github.com/jpribil/QuickEdit3D/releases) page.
 
-**Windows:** download `Simply3D-windows-x64.zip`, unzip it and run `simply3d.exe`. It works on 64-bit Windows 10 and 11 with DirectX 12 or Vulkan.
+**Windows:** download `QuickEdit3D-windows-x64.zip`, unzip it and run `quickedit3d.exe`. It works on 64-bit Windows 10 and 11 with DirectX 12 or Vulkan.
 
-**Linux:** download `Simply3D-linux-x64.tar.gz`, then:
+**Linux:** download `QuickEdit3D-linux-x64.tar.gz`, then:
 
 ```bash
-tar xzf Simply3D-linux-x64.tar.gz
-cd Simply3D
-./simply3d          # run it straight away, or
+tar xzf QuickEdit3D-linux-x64.tar.gz
+cd QuickEdit3D
+./quickedit3d          # run it straight away, or
 ./install.sh        # add it to your applications menu (no root needed; ./install.sh --uninstall removes it)
 ```
 
 It runs on 64-bit distros from 2022 on (Ubuntu 22.04+, Debian 12+, Fedora 36+, Mint 21+, Arch and others), on Wayland or X11, and needs a Vulkan graphics driver (see the notes under [Build from source](#linux)).
 
-Open models from the ☰ menu, drag files onto the window, or pass them on the command line: `simply3d part.stl project.3mf`.
+Open models from the ☰ menu, drag files onto the window, or pass them on the command line: `quickedit3d part.stl project.3mf`.
 
 ## Features
 
 ### Files
 - **Open:** STL (text and binary), OBJ with MTL colours, PLY, 3MF, and pictures (PNG, JPG, BMP, TGA, GIF, WebP).
-- **Units:** STL, OBJ and PLY files don't store their unit; when one looks too small or too big, Simply3D asks whether it was in millimetres, centimetres, metres or inches and shows the size each gives (Settings: always, only when the size looks wrong, or never). 3MF files carry their unit.
+- **Units:** STL, OBJ and PLY files don't store their unit; when one looks too small or too big, QuickEdit3D asks whether it was in millimetres, centimetres, metres or inches and shows the size each gives (Settings: always, only when the size looks wrong, or never). 3MF files carry their unit.
 - **Save and export:** 3MF projects, STL, OBJ and PLY, or just the selected objects.
 - **Print (Ctrl+P):** one window that checks the plate before you print (parts off or below the plate, too big for the printer, open meshes, overhangs that need supports, thin walls), with a one-click fix for each, then **opens the plate in your slicer**. It finds Bambu Studio, OrcaSlicer, ElegooSlicer, PrusaSlicer, UltiMaker Cura, Creality Print and others, or uses the app your computer opens 3MF files with.
 - **Slicer projects:** reads and writes Bambu Studio, OrcaSlicer and PrusaSlicer 3MF files, keeping objects, parts, colours, painted areas and negative parts.
@@ -132,7 +136,7 @@ Open models from the ☰ menu, drag files onto the window, or pass them on the c
 - Notices tell you what just happened, with **Undo** right there. Right-click menus, progress bars with cancel, and preview before applying.
 - Dark and light themes.
 - **Languages:** English, Czech and German built in, more as editable files (see [Translations](#translations)).
-- **Update check:** once a day at start-up Simply3D asks GitHub for the latest release and shows a button when a new version is out (turn it off in Settings; nothing else is sent). Help → Updates checks right away.
+- **Update check:** once a day at start-up QuickEdit3D asks GitHub for the latest release and shows a button when a new version is out (turn it off in Settings; nothing else is sent). Help → Updates checks right away.
 
 ## Keyboard and mouse
 
@@ -161,7 +165,7 @@ Open models from the ☰ menu, drag files onto the window, or pass them on the c
 | Type a number while dragging | Exact move (`25`, `10,5`, `1,2,3`) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+D / Del / Ctrl+A | Duplicate / delete / select all |
-| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste objects, also into another project or a second Simply3D window |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste objects, also into another project or a second QuickEdit3D window |
 | Ctrl+N / Ctrl+O / Ctrl+S | New / open / save |
 | Ctrl+K | Command search |
 | Esc | Cancel, leave the tool, clear the selection |
@@ -175,7 +179,7 @@ Open models from the ☰ menu, drag files onto the window, or pass them on the c
 
 ```bat
 cargo build --release
-target\release\simply3d.exe
+target\release\quickedit3d.exe
 ```
 
 ### Linux
@@ -206,16 +210,16 @@ sudo pacman -S base-devel git libxkbcommon wayland libx11 libxcursor libxi libxr
 
 ```bash
 git clone https://github.com/p3tr0s/Simply3D.git
-cd Simply3D
+cd QuickEdit3D
 ./build.sh                           # builds, then runs it; or: cargo build --release
-./target/release/simply3d model.stl  # run it again later
+./target/release/quickedit3d model.stl  # run it again later
 ```
 
 To update later: `git pull`, then `./build.sh` again.
 
 Notes for Linux:
 
-- Simply3D draws with **Vulkan**, so it needs a working Vulkan driver (`vulkaninfo` from `vulkan-tools` checks it). Without a GPU driver, Mesa's software Vulkan (lavapipe) works, but slowly.
+- QuickEdit3D draws with **Vulkan**, so it needs a working Vulkan driver (`vulkaninfo` from `vulkan-tools` checks it). Without a GPU driver, Mesa's software Vulkan (lavapipe) works, but slowly.
 - It runs on both **Wayland** and **X11**.
 - Open and Save use your desktop's file picker through **xdg-desktop-portal**. GNOME, KDE and most desktops have it; on a bare window manager, install `xdg-desktop-portal` plus `xdg-desktop-portal-gtk` or `-kde`.
 
@@ -244,15 +248,15 @@ The interface texts are written in English in the code. A language is a JSON fil
 ```
 
 - **Built in:** Czech and German, in [`crates/s3d-app/lang`](crates/s3d-app/lang) (`en.json` lists every text of the program).
-- **Your own files:** put them in a `lang` folder next to the program (portable) or in the settings folder (Windows: `%APPDATA%\Simply3D\data\lang`, Linux: `~/.local/share/simply3d/lang`). A file whose `code` matches a built-in language overrides its texts one by one; any other `code` adds a new language to the list. Missing or empty texts fall back to English.
+- **Your own files:** put them in a `lang` folder next to the program (portable) or in the settings folder (Windows: `%APPDATA%\QuickEdit3D\data\lang`, Linux: `~/.local/share/quickedit3d/lang`). A file whose `code` matches a built-in language overrides its texts one by one; any other `code` adds a new language to the list. Missing or empty texts fall back to English.
 - **Settings ▸ Language ▸ Create a file to translate** writes the current language with every text (empty where there's no translation yet) and opens the folder. Edit it in any text editor, then press **Reload**.
 - `{}` marks a value the program fills in (a number, a file name); keep each one. A translation may reorder them as `{1}`, `{2}`….
-- `SIMPLY3D_LANG=de simply3d` starts the program in a language for one run, without changing the setting.
+- `QUICKEDIT3D_LANG=de quickedit3d` starts the program in a language for one run, without changing the setting.
 - A key like `lid|Snap` carries a context before the `|` (the same English word means something else elsewhere); translate only the part after it.
 - For developers: texts are marked with `tr("…")`, `trf!("… {} …", x)` or `n_("…")`. After changing texts, `S3D_UPDATE_LANG=1 cargo test -p s3d-app lang_files` updates `en.json` and adds empty entries to the built-in languages; `cargo test` fails while any built-in language is missing a text.
 
 ## License
 
-Simply3D is free software under the [GNU General Public License v3.0 or later](LICENSE). Original work © p3tr0s ([p3tr0s/Simply3D](https://github.com/p3tr0s/Simply3D)); modifications in this fork © 2026 jpribil, under the same license. Icons are from [Lucide](https://lucide.dev) (ISC). Booleans use [boolmesh](https://crates.io/crates/boolmesh) (MPL-2.0).
+QuickEdit3D is free software under the [GNU General Public License v3.0 or later](LICENSE). Original work © p3tr0s ([p3tr0s/Simply3D](https://github.com/p3tr0s/Simply3D)); modifications in this fork © 2026 jpribil, under the same license. Icons are from [Lucide](https://lucide.dev) (ISC). Booleans use [boolmesh](https://crates.io/crates/boolmesh) (MPL-2.0).
 
-Microsoft 3D Builder is a trademark of Microsoft. Simply3D is an independent project and isn't affiliated with or endorsed by Microsoft. Other names may be trademarks of their owners.
+Microsoft 3D Builder is a trademark of Microsoft. QuickEdit3D is an independent project and isn't affiliated with or endorsed by Microsoft. Other names may be trademarks of their owners.

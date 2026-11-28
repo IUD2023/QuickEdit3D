@@ -64,7 +64,7 @@ impl App {
             .as_ref()
             .and_then(|p| p.file_stem())
             .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| tr("Simply3D plate").into());
+            .unwrap_or_else(|| tr("QuickEdit3D plate").into());
         let name: String = name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
         let path = slicers::handoff_dir().join(format!("{name}.3mf"));
         // holes are cut in: every slicer understands that

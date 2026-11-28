@@ -6,8 +6,8 @@
 //! corrections to the built-in ones, are plain files anyone can edit outside the
 //! program, in either of:
 //!   - `lang/` next to the program (portable installs)
-//!   - `lang/` in the settings folder (Windows: %APPDATA%\Simply3D\data\lang,
-//!     Linux: ~/.local/share/simply3d/lang)
+//!   - `lang/` in the settings folder (Windows: %APPDATA%\QuickEdit3D\data\lang,
+//!     Linux: ~/.local/share/quickedit3d/lang)
 //!
 //! A file there with the same `code` as a built-in language replaces its texts one by
 //! one; a missing or empty text falls back to English. Settings ▸ Language ▸ "Create a
@@ -136,7 +136,7 @@ pub fn folders() -> Vec<PathBuf> {
 
 /// The language folder in the settings folder (created when something is written).
 pub fn user_folder() -> Option<PathBuf> {
-    eframe::storage_dir("Simply3D").map(|d| d.join("lang"))
+    eframe::storage_dir("QuickEdit3D").map(|d| d.join("lang"))
 }
 
 fn parse(text: &str) -> Result<LangFile, String> {

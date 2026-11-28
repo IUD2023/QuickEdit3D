@@ -1,6 +1,6 @@
 //! Periodic autosave to the app's data folder and crash recovery on next start.
 //!
-//! Windows: %APPDATA%\Simply3D\data\recovery\  (via eframe::storage_dir)
+//! Windows: %APPDATA%\QuickEdit3D\data\recovery\  (via eframe::storage_dir)
 //!
 //! Each running instance writes its own `autosave-<session>.3mf` and keeps
 //! `autosave-<session>.lock` locked while it runs, so a second instance neither overwrites
@@ -27,7 +27,7 @@ struct Session {
 }
 
 fn dir() -> Option<PathBuf> {
-    eframe::storage_dir("Simply3D").map(|d| d.join("recovery"))
+    eframe::storage_dir("QuickEdit3D").map(|d| d.join("recovery"))
 }
 
 /// This instance: its id, and its lock taken (once, at the first use).

@@ -18,11 +18,11 @@ pub struct IoObject {
     pub color: Option<[u8; 4]>,
     /// Object placement (3MF build item). `None` = mesh is already in world space.
     pub transform: Option<glam::Mat4>,
-    /// Group name (Simply3D project metadata).
+    /// Group name (QuickEdit3D project metadata).
     pub group: Option<String>,
     pub hidden: bool,
     pub locked: bool,
-    /// Written by Simply3D: positions are meaningful as-is.
+    /// Written by QuickEdit3D: positions are meaningful as-is.
     pub keep_position: bool,
     /// A negative object: removes material from the solids it overlaps, never printed.
     pub hole: bool,

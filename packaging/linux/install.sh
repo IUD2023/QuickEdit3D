@@ -1,6 +1,6 @@
 #!/bin/sh
-# Simply3D for Linux: installs for the current user, no root needed.
-#   ./install.sh              add the simply3d command, a menu entry and the icon
+# QuickEdit3D for Linux: installs for the current user, no root needed.
+#   ./install.sh              add the quickedit3d command, a menu entry and the icon
 #   ./install.sh --uninstall  remove them again
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -10,24 +10,24 @@ apps="$data/applications"
 icons="$data/icons/hicolor/256x256/apps"
 
 if [ "$1" = "--uninstall" ]; then
-    rm -f "$bin/simply3d" "$apps/simply3d.desktop" "$icons/simply3d.png" "$data/icons/hicolor/scalable/apps/simply3d.svg"
+    rm -f "$bin/quickedit3d" "$apps/quickedit3d.desktop" "$icons/quickedit3d.png" "$data/icons/hicolor/scalable/apps/quickedit3d.svg"
     update-desktop-database "$apps" 2>/dev/null || true
-    echo "Simply3D removed."
+    echo "QuickEdit3D removed."
     exit 0
 fi
 
 mkdir -p "$bin" "$apps" "$icons"
-install -m 755 "$here/simply3d" "$bin/simply3d"
-install -m 644 "$here/simply3d.png" "$icons/simply3d.png"
+install -m 755 "$here/quickedit3d" "$bin/quickedit3d"
+install -m 644 "$here/quickedit3d.png" "$icons/quickedit3d.png"
 # the icon of older versions
-rm -f "$data/icons/hicolor/scalable/apps/simply3d.svg"
-sed "s|^Exec=.*|Exec=\"$bin/simply3d\" %F|" "$here/simply3d.desktop" > "$apps/simply3d.desktop"
-chmod 644 "$apps/simply3d.desktop"
+rm -f "$data/icons/hicolor/scalable/apps/quickedit3d.svg"
+sed "s|^Exec=.*|Exec=\"$bin/quickedit3d\" %F|" "$here/quickedit3d.desktop" > "$apps/quickedit3d.desktop"
+chmod 644 "$apps/quickedit3d.desktop"
 update-desktop-database "$apps" 2>/dev/null || true
 gtk-update-icon-cache -q "$data/icons/hicolor" 2>/dev/null || true
 
-echo "Simply3D installed: find it in your applications menu, or run $bin/simply3d"
+echo "QuickEdit3D installed: find it in your applications menu, or run $bin/quickedit3d"
 case ":$PATH:" in
     *":$bin:"*) ;;
-    *) echo "(Add $bin to your PATH to start it by typing simply3d.)" ;;
+    *) echo "(Add $bin to your PATH to start it by typing quickedit3d.)" ;;
 esac

@@ -37,10 +37,42 @@ mod ui;
 mod updates;
 mod viewport;
 
+/// The program was called Simply3D up to 0.5.0: on the first start under the new name,
+/// copy its settings and language files (the old folder stays, Simply3D may still be
+/// installed). Recovery files and the clipboard aren't carried over.
+fn carry_over_old_settings() {
+    let (Some(old), Some(new)) = (eframe::storage_dir("Simply3D"), eframe::storage_dir("QuickEdit3D")) else { return };
+    if new.exists() || !old.is_dir() {
+        return;
+    }
+    fn copy(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for e in std::fs::read_dir(from)?.flatten() {
+            let name = e.file_name();
+            let n = name.to_string_lossy();
+            if n == "recovery" || n.starts_with("clipboard") {
+                continue;
+            }
+            let (src, dst) = (e.path(), to.join(&name));
+            if src.is_dir() {
+                copy(&src, &dst)?;
+            } else {
+                std::fs::copy(&src, &dst)?;
+            }
+        }
+        Ok(())
+    }
+    match copy(&old, &new) {
+        Ok(()) => log::info!("settings carried over from {}", old.display()),
+        Err(e) => log::warn!("couldn't carry over the settings from {}: {e}", old.display()),
+    }
+}
+
 fn main() -> eframe::Result {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,s3d_app=info")).init();
-    // app id: Linux desktops match the window to its menu entry (simply3d.desktop) by it
-    let mut vp = egui::ViewportBuilder::default().with_title("Simply3D").with_app_id("simply3d");
+    carry_over_old_settings();
+    // app id: Linux desktops match the window to its menu entry (quickedit3d.desktop) by it
+    let mut vp = egui::ViewportBuilder::default().with_title("QuickEdit3D").with_app_id("quickedit3d");
     if let Some(icon) = icons::window_icon() {
         vp = vp.with_icon(icon);
     }
@@ -61,5 +93,5 @@ fn main() -> eframe::Result {
         multisampling: render::MSAA as u16,
         ..Default::default()
     };
-    eframe::run_native("Simply3D", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
+    eframe::run_native("QuickEdit3D", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
 }

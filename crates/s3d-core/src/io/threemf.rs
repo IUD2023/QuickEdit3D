@@ -545,7 +545,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<IoObject>> {
         pkg.reserve(path.as_deref().unwrap_or(&main), *oid)?;
     }
     let mf = &pkg.files[&main];
-    let ours = mf.meta.get("Application").is_some_and(|a| a.starts_with("Builder3D") || a.starts_with("Simply3D"));
+    let ours = mf.meta.get("Application").is_some_and(|a| a.starts_with("Builder3D") || a.starts_with("Simply3D") || a.starts_with("QuickEdit3D"));
     let mut out = Vec::new();
     let mut used_groups: Vec<String> = vec![];
     for (i, (path, oid, xf)) in mf.build.iter().enumerate() {
@@ -683,7 +683,7 @@ pub fn write(objects: &[IoObject]) -> Result<Vec<u8>> {
     write_with(objects, super::SaveOptions::default())
 }
 
-/// Where Simply3D keeps the fully editable scene (with holes) inside a 3MF. Not a
+/// Where QuickEdit3D keeps the fully editable scene (with holes) inside a 3MF. Not a
 /// `.model` file, so slicers ignore it.
 const PROJECT_COPY: &str = "Metadata/builder3d_project.xml";
 
@@ -775,7 +775,7 @@ fn model_xml(objects: &[IoObject], negative: bool) -> (String, String) {
     model.push_str(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:b3d="https://builder3d.app/3mf/2026" xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06">
-<metadata name="Application">Simply3D</metadata>
+<metadata name="Application">QuickEdit3D</metadata>
 <resources>
 <basematerials id="1">
 "#,
@@ -1059,7 +1059,7 @@ mod tests {
         assert_eq!(cfg.matches("normal_part").count(), 1, "{cfg}");
         let main = read_model(&bytes, "3D/3dmodel.model").unwrap();
         assert_eq!(main.matches("<item ").count(), 2);
-        // Simply3D reads back the editable scene: the hole is still a hole
+        // QuickEdit3D reads back the editable scene: the hole is still a hole
         let back = read(&bytes).unwrap();
         assert_eq!(back.len(), 3);
         assert!(back[1].hole && !back[0].hole && back[1].group.is_none());

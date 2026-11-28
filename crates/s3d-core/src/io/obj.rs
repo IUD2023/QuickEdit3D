@@ -93,7 +93,7 @@ pub fn read(bytes: &[u8], default_name: &str) -> Result<Vec<IoObject>> {
 
 /// Returns (obj bytes, optional mtl text).
 pub fn write(objects: &[IoObject], mtl_name: &str) -> (Vec<u8>, Option<String>) {
-    let mut s = String::from("# Simply3D export, units: mm\n");
+    let mut s = String::from("# QuickEdit3D export, units: mm\n");
     let has_color = objects.iter().any(|o| o.color.is_some());
     let mut mtl = String::new();
     let mut mats: HashMap<[u8; 4], String> = HashMap::new();

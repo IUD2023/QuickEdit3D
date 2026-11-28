@@ -60,7 +60,7 @@ fn read_ascii(b: &[u8]) -> Result<Mesh> {
 pub fn write_binary(m: &Mesh, name: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(84 + m.triangles.len() * 50);
     let mut header = [0u8; 80];
-    let h = format!("Simply3D {name}");
+    let h = format!("QuickEdit3D {name}");
     let hb = h.as_bytes();
     header[..hb.len().min(80)].copy_from_slice(&hb[..hb.len().min(80)]);
     out.extend_from_slice(&header);

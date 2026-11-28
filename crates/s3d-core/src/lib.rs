@@ -1,4 +1,4 @@
-//! Simply3D geometry kernel.
+//! QuickEdit3D geometry kernel.
 //!
 //! Everything in here is UI-agnostic so it can be unit-tested and reused
 //! from a CLI or another front end.

@@ -195,7 +195,7 @@ pub fn read(b: &[u8]) -> Result<Mesh> {
 
 pub fn write_binary(m: &Mesh) -> Vec<u8> {
     let header = format!(
-        "ply\nformat binary_little_endian 1.0\ncomment Simply3D export, units: mm\nelement vertex {}\nproperty float x\nproperty float y\nproperty float z\nelement face {}\nproperty list uchar uint vertex_indices\nend_header\n",
+        "ply\nformat binary_little_endian 1.0\ncomment QuickEdit3D export, units: mm\nelement vertex {}\nproperty float x\nproperty float y\nproperty float z\nelement face {}\nproperty list uchar uint vertex_indices\nend_header\n",
         m.positions.len(),
         m.triangles.len()
     );

@@ -1,4 +1,4 @@
-//! Is there a newer Simply3D? Asks GitHub for the latest release, in the background, at
+//! Is there a newer QuickEdit3D? Asks GitHub for the latest release, in the background, at
 //! most once a day at start-up (it can be turned off in Settings), or when asked.
 
 use crate::app::App;
@@ -7,7 +7,7 @@ use egui::RichText;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const REPO: &str = "jpribil/Simply3D";
+const REPO: &str = "jpribil/QuickEdit3D";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const DAY: u64 = 24 * 60 * 60;
 
@@ -59,7 +59,7 @@ fn fetch() -> Check {
     let agent = ureq::AgentBuilder::new()
         .timeout(Duration::from_secs(12))
         .try_proxy_from_env(true)
-        .user_agent(&format!("Simply3D/{CURRENT}"))
+        .user_agent(&format!("QuickEdit3D/{CURRENT}"))
         .build();
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
     let json: serde_json::Value = match agent.get(&url).set("Accept", "application/vnd.github+json").call() {
@@ -200,7 +200,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     };
     let mut open = true;
     let mut action = None;
-    egui::Window::new(RichText::new(trf!("Simply3D v{} is available", r.version)).strong())
+    egui::Window::new(RichText::new(trf!("QuickEdit3D v{} is available", r.version)).strong())
         .id(egui::Id::new("update_window"))
         .open(&mut open)
         .collapsible(false)
@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn only_github_pages_are_opened() {
         let fallback = format!("https://github.com/{REPO}/releases/latest");
-        let ok = "https://github.com/jpribil/Simply3D/releases/tag/v0.5.0";
+        let ok = "https://github.com/jpribil/QuickEdit3D/releases/tag/v0.5.0";
         assert_eq!(release_url(Some(ok)), ok);
         assert_eq!(release_url(None), fallback);
         assert_eq!(release_url(Some("file:///C:/Windows/System32/calc.exe")), fallback);

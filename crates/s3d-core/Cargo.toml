@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Geometry kernel for Simply3D: meshes, file formats, booleans, analysis and repair"
+description = "Geometry kernel for QuickEdit3D: meshes, file formats, booleans, analysis and repair"
 
 [dependencies]
 boolmesh = "0.2"
