@@ -3,6 +3,7 @@
 //! their own; hovering one keeps it.
 
 use crate::app::App;
+use crate::i18n::tr;
 use egui::{Align, Align2, Color32, Layout, Rect, RichText};
 use std::time::{Duration, Instant};
 
@@ -122,13 +123,13 @@ pub fn show(app: &mut App, ui: &egui::Ui, view: Rect) {
                                     let text = RichText::new(&t.text);
                                     let text = if t.kind == Kind::Error { text.color(tint) } else { text };
                                     ui.add(egui::Label::new(text).wrap());
-                                    if t.undo == Some(undo_len) && ui.small_button("Undo").on_hover_text("Ctrl+Z").clicked() {
+                                    if t.undo == Some(undo_len) && ui.small_button(tr("Undo")).on_hover_text("Ctrl+Z").clicked() {
                                         act = Some(Act::Undo(t.id));
                                     }
                                     let x = ui.add(
                                         egui::Button::image(crate::icons::image("x", 12.0, ui.visuals().weak_text_color())).frame(false),
                                     );
-                                    if x.on_hover_text("Dismiss").clicked() {
+                                    if x.on_hover_text(tr("Dismiss")).clicked() {
                                         act = Some(Act::Close(t.id));
                                     }
                                 });

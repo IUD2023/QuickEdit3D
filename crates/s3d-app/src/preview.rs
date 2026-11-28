@@ -3,6 +3,7 @@
 //! when you press Apply.
 
 use crate::app::{App, CutKeep, JobOutput, SmoothMode, Tool};
+use crate::i18n::{n_, tr};
 use glam::{Mat4, Vec3};
 use s3d_core::scene::MeshHandle;
 use s3d_core::sdf::{self, RoundOptions};
@@ -66,18 +67,19 @@ pub enum PreviewKind {
 }
 
 impl PreviewKind {
+    /// English (an undo label too): `tr()` it to show it.
     pub fn name(self) -> &'static str {
         match self {
-            PreviewKind::Simplify => "Simplify",
-            PreviewKind::Smooth => "Smooth",
-            PreviewKind::Round => "Round edges",
-            PreviewKind::Cut => "Cut",
-            PreviewKind::ExtrudeDown => "Extrude down",
-            PreviewKind::Hollow => "Hollow",
-            PreviewKind::MakeSolid => "Make solid",
-            PreviewKind::Pattern => "Pattern",
-            PreviewKind::Texture => "Texture",
-            PreviewKind::Fins => "Support fins",
+            PreviewKind::Simplify => n_("Simplify"),
+            PreviewKind::Smooth => n_("Smooth"),
+            PreviewKind::Round => n_("Round edges"),
+            PreviewKind::Cut => n_("Cut"),
+            PreviewKind::ExtrudeDown => n_("Extrude down"),
+            PreviewKind::Hollow => n_("Hollow"),
+            PreviewKind::MakeSolid => n_("Make solid"),
+            PreviewKind::Pattern => n_("Pattern"),
+            PreviewKind::Texture => n_("Texture"),
+            PreviewKind::Fins => n_("Support fins"),
         }
     }
 }
@@ -188,7 +190,7 @@ impl App {
     /// Open (or switch) the live preview for an operation on the selection.
     pub fn start_preview(&mut self, kind: PreviewKind) {
         if self.selection.is_empty() {
-            self.error(format!("{}: select an object first", kind.name()));
+            self.error(trf!("{}: select an object first", tr(kind.name())));
             return;
         }
         if self.preview.as_ref().is_some_and(|p| p.kind == kind) {
@@ -216,7 +218,7 @@ impl App {
 
     pub fn cancel_preview(&mut self) {
         if self.preview.take().is_some() {
-            self.note("Preview cancelled — nothing changed");
+            self.note(tr("Preview cancelled — nothing changed"));
         }
     }
 
@@ -292,7 +294,7 @@ impl App {
         };
         if let Some((out, tkey, secs)) = polled {
             match out {
-                None => p.error = Some("the operation crashed".into()),
+                None => p.error = Some(tr("the operation crashed").into()),
                 Some(JobOutput::Error(e)) if e == "cancelled" => {}
                 Some(JobOutput::Error(e)) => {
                     p.error = Some(e);
@@ -339,7 +341,7 @@ impl App {
     fn group_fins(&mut self, targets: &[ObjectId]) {
         for fins in self.selection.clone() {
             let Some(name) = self.scene.get(fins).map(|o| o.name.clone()) else { continue };
-            let Some(part) = targets.iter().copied().find(|t| self.scene.get(*t).is_some_and(|o| format!("{} fins", o.name) == name)) else {
+            let Some(part) = targets.iter().copied().find(|t| self.scene.get(*t).is_some_and(|o| trf!("{} fins", o.name) == name)) else {
                 continue;
             };
             match self.scene.group_of(part) {
@@ -377,7 +379,7 @@ impl App {
     /// Build the background work for an operation on the current selection.
     pub fn build_op(&self, kind: PreviewKind) -> Result<(String, JobFn), String> {
         if self.selection.is_empty() {
-            return Err("nothing selected".into());
+            return Err(tr("nothing selected").into());
         }
         let t = self.mesh_tools.clone();
         let local: Vec<(ObjectId, Mesh, f32)> = self
@@ -393,7 +395,7 @@ impl App {
             PreviewKind::Simplify => {
                 let (pct, err) = (t.simplify_pct, t.simplify_err);
                 (
-                    "Simplifying…".into(),
+                    tr("Simplifying…").into(),
                     Box::new(move |p: &Progress| {
                         let (mut before, mut after) = (0, 0);
                         let n = local.len() as f32;
@@ -409,9 +411,9 @@ impl App {
                             meshes.push((id, m));
                         }
                         JobOutput::ReplaceMeshes {
-                            label: "Simplify".into(),
+                            label: n_("Simplify").into(),
                             meshes,
-                            message: format!("Simplified {before} to {after} triangles"),
+                            message: trf!("Simplified {} to {} triangles", before, after),
                         }
                     }),
                 )
@@ -421,11 +423,11 @@ impl App {
                 if t.smooth_mode != SmoothMode::Relax {
                     let est: usize = local.iter().map(|o| o.1.triangles.len() << (2 * t.smooth_levels)).sum();
                     if est > 8_000_000 {
-                        return Err(format!("that would create {est} triangles — simplify first or use fewer levels"));
+                        return Err(trf!("that would create {} triangles — simplify first or use fewer levels", est));
                     }
                 }
                 (
-                    "Smoothing…".into(),
+                    tr("Smoothing…").into(),
                     Box::new(move |p: &Progress| {
                         let mut total = 0;
                         let n = local.len() as f32;
@@ -450,7 +452,7 @@ impl App {
                             total += out.triangles.len();
                             meshes.push((id, out));
                         }
-                        JobOutput::ReplaceMeshes { label: "Smooth".into(), meshes, message: format!("Smoothed: {total} triangles") }
+                        JobOutput::ReplaceMeshes { label: n_("Smooth").into(), meshes, message: trf!("Smoothed: {} triangles", total) }
                     }),
                 )
             }
@@ -464,7 +466,7 @@ impl App {
                     ..Default::default()
                 };
                 (
-                    "Rounding edges…".into(),
+                    tr("Rounding edges…").into(),
                     Box::new(move |p: &Progress| {
                         let mut add = vec![];
                         let mut remove = vec![];
@@ -474,59 +476,60 @@ impl App {
                             match sdf::round_edges_with(&m, opts, &p.range(i as f32 / n, (i + 1) as f32 / n)) {
                                 Ok((out, h)) => {
                                     let lost = m.connected_components().len() > out.connected_components().len();
-                                    info.push(format!(
-                                        "{name}: {} triangles (detail {h:.2} mm){}",
-                                        out.triangles.len(),
-                                        if lost { " — some thin parts disappeared" } else { "" }
-                                    ));
+                                    let (tris, detail) = (out.triangles.len(), format!("{h:.2}"));
+                                    info.push(if lost {
+                                        trf!("{}: {} triangles (detail {} mm) — some thin parts disappeared", name, tris, detail)
+                                    } else {
+                                        trf!("{}: {} triangles (detail {} mm)", name, tris, detail)
+                                    });
                                     remove.push(id);
                                     add.push((name, out, color));
                                 }
                                 Err(s3d_core::Error::Cancelled) => return JobOutput::Error("cancelled".into()),
-                                Err(e) => return JobOutput::Error(format!("Round edges failed on {name}: {e}")),
+                                Err(e) => return JobOutput::Error(trf!("Round edges failed on {}: {}", name, e)),
                             }
                         }
                         JobOutput::Replace {
-                            label: "Round edges".into(),
+                            label: n_("Round edges").into(),
                             remove,
                             add,
-                            message: format!("Rounded edges — {}", info.join("; ")),
+                            message: trf!("Rounded edges — {}", info.join("; ")),
                         }
                     }),
                 )
             }
             PreviewKind::Texture => {
-                let id = self.face_rt.obj.ok_or("Choose where to put the texture")?;
-                let o = self.scene.get(id).ok_or("object gone")?;
+                let id = self.face_rt.obj.ok_or(tr("Choose where to put the texture"))?;
+                let o = self.scene.get(id).ok_or(tr("object gone"))?;
                 if self.face_rt.sel.len() != o.mesh.mesh.triangles.len() || self.face_rt.count() == 0 {
-                    return Err("Choose where to put the texture".into());
+                    return Err(tr("Choose where to put the texture").into());
                 }
-                let map = self.tex_rt.map.as_ref().map(|m| m.1.clone()).ok_or("Choose a texture")?;
+                let map = self.tex_rt.map.as_ref().map(|m| m.1.clone()).ok_or(tr("Choose a texture"))?;
                 let s = o.transform.scale.abs();
                 let opts = self.texture_options((s.x + s.y + s.z) / 3.0);
                 let mesh = o.mesh.mesh.clone();
                 let sel = self.face_rt.sel.clone();
                 let whole = sel.iter().all(|x| *x);
                 (
-                    "Texturing…".into(),
+                    tr("Texturing…").into(),
                     Box::new(move |p: &Progress| {
                         let sel = if whole { None } else { Some(&sel[..]) };
                         match s3d_core::texture::displace(&mesh, sel, &map, &opts, p) {
                             Ok((out, limited)) => {
                                 let n = out.triangles.len();
-                                let note = if limited {
-                                    " — detail limited to keep the size sensible; texture a smaller area for more"
+                                let message = if limited {
+                                    trf!("Textured: {} triangles — detail limited to keep the size sensible; texture a smaller area for more", n)
                                 } else {
-                                    ""
+                                    trf!("Textured: {} triangles", n)
                                 };
                                 JobOutput::ReplaceMeshes {
-                                    label: "Texture".into(),
+                                    label: n_("Texture").into(),
                                     meshes: vec![(id, out)],
-                                    message: format!("Textured: {n} triangles{note}"),
+                                    message,
                                 }
                             }
                             Err(s3d_core::Error::Cancelled) => JobOutput::Error("cancelled".into()),
-                            Err(e) => JobOutput::Error(format!("Texture failed: {e}")),
+                            Err(e) => JobOutput::Error(trf!("Texture failed: {}", e)),
                         }
                     }),
                 )
@@ -536,7 +539,7 @@ impl App {
                 let mode = if t.solid_shell { sdf::SolidMode::Shell(t.solid_thickness) } else { sdf::SolidMode::Solid };
                 let (voxel, adaptive) = (t.solid_voxel, t.solid_adaptive);
                 (
-                    "Rebuilding…".into(),
+                    tr("Rebuilding…").into(),
                     Box::new(move |p: &Progress| {
                         let mut add = vec![];
                         let mut remove = vec![];
@@ -545,15 +548,15 @@ impl App {
                         for (i, (id, name, color, m)) in objs.into_iter().enumerate() {
                             match sdf::make_solid(&m, voxel, mode, adaptive, 30_000_000, &p.range(i as f32 / n, (i + 1) as f32 / n)) {
                                 Ok((out, h)) => {
-                                    info.push(format!("{name}: {} triangles, closed (detail {h:.2} mm)", out.triangles.len()));
+                                    info.push(trf!("{}: {} triangles, closed (detail {} mm)", name, out.triangles.len(), format!("{h:.2}")));
                                     remove.push(id);
                                     add.push((name, out, color));
                                 }
                                 Err(s3d_core::Error::Cancelled) => return JobOutput::Error("cancelled".into()),
-                                Err(e) => return JobOutput::Error(format!("Make solid failed on {name}: {e}")),
+                                Err(e) => return JobOutput::Error(trf!("Make solid failed on {}: {}", name, e)),
                             }
                         }
-                        JobOutput::Replace { label: "Make solid".into(), remove, add, message: info.join("; ") }
+                        JobOutput::Replace { label: n_("Make solid").into(), remove, add, message: info.join("; ") }
                     }),
                 )
             }
@@ -569,7 +572,7 @@ impl App {
                     ..Default::default()
                 };
                 (
-                    "Building the pattern…".into(),
+                    tr("Building the pattern…").into(),
                     Box::new(move |p: &Progress| {
                         let mut add = vec![];
                         let mut remove = vec![];
@@ -579,15 +582,15 @@ impl App {
                             match sdf::pattern(&m, o, &p.range(i as f32 / n, (i + 1) as f32 / n)) {
                                 Ok((out, _)) => {
                                     let left = out.volume() / m.volume().max(1e-9) * 100.0;
-                                    info.push(format!("{name}: {left:.0}% of the material"));
+                                    info.push(trf!("{}: {}% of the material", name, format!("{left:.0}")));
                                     remove.push(id);
                                     add.push((name, out, color));
                                 }
                                 Err(s3d_core::Error::Cancelled) => return JobOutput::Error("cancelled".into()),
-                                Err(e) => return JobOutput::Error(format!("Pattern failed on {name}: {e}")),
+                                Err(e) => return JobOutput::Error(trf!("Pattern failed on {}: {}", name, e)),
                             }
                         }
-                        JobOutput::Replace { label: "Pattern".into(), remove, add, message: info.join("; ") }
+                        JobOutput::Replace { label: n_("Pattern").into(), remove, add, message: info.join("; ") }
                     }),
                 )
             }
@@ -595,7 +598,7 @@ impl App {
                 let objs = world();
                 let (wall, voxel) = (t.hollow_wall, t.hollow_voxel);
                 (
-                    "Hollowing…".into(),
+                    tr("Hollowing…").into(),
                     Box::new(move |p: &Progress| {
                         let mut add = vec![];
                         let mut remove = vec![];
@@ -605,19 +608,19 @@ impl App {
                             match s3d_core::hollow::hollow(&m, wall, voxel, &p.range(i as f32 / n, (i + 1) as f32 / n)) {
                                 Ok((out, h)) => {
                                     let left = out.volume() / m.volume().max(1e-9) * 100.0;
-                                    info.push(format!("{name}: {left:.0}% of the material left (inside detail {h:.2} mm)"));
+                                    info.push(trf!("{}: {}% of the material left (inside detail {} mm)", name, format!("{left:.0}"), format!("{h:.2}")));
                                     remove.push(id);
                                     add.push((name, out, color));
                                 }
                                 Err(s3d_core::Error::Cancelled) => return JobOutput::Error("cancelled".into()),
-                                Err(e) => return JobOutput::Error(format!("Hollow failed on {name}: {e}")),
+                                Err(e) => return JobOutput::Error(trf!("Hollow failed on {}: {}", name, e)),
                             }
                         }
                         JobOutput::Replace {
-                            label: "Hollow".into(),
+                            label: n_("Hollow").into(),
                             remove,
                             add,
-                            message: format!("Hollowed — {} (Section view, X, shows the inside)", info.join("; ")),
+                            message: trf!("Hollowed — {} (Section view, X, shows the inside)", info.join("; ")),
                         }
                     }),
                 )
@@ -639,7 +642,7 @@ impl App {
                 };
                 let join = t.fin_join;
                 (
-                    "Adding support fins…".into(),
+                    tr("Adding support fins…").into(),
                     Box::new(move |p: &Progress| {
                         let mut add = vec![];
                         let mut remove = vec![];
@@ -663,7 +666,7 @@ impl App {
                                     last_err = Some(e);
                                     continue;
                                 }
-                                Err(e) => return JobOutput::Error(format!("Support fins failed on {name}: {e}")),
+                                Err(e) => return JobOutput::Error(trf!("Support fins failed on {}: {}", name, e)),
                             };
                             made += rep.fins;
                             if join {
@@ -677,23 +680,24 @@ impl App {
                                 remove.push(id);
                                 add.push((name, joined, color));
                             } else {
-                                add.push((format!("{name} fins"), fins, FIN_COLOUR));
+                                add.push((trf!("{} fins", name), fins, FIN_COLOUR));
                             }
                         }
                         if made == 0 {
                             return JobOutput::Error(match last_err {
-                                Some(e) => format!("No fins: {e}"),
-                                None => "No fins: nothing selected to put them on".into(),
+                                Some(e) => trf!("No fins: {}", e),
+                                None => tr("No fins: nothing selected to put them on").into(),
                             });
                         }
                         JobOutput::Replace {
-                            label: "Support fins".into(),
+                            label: n_("Support fins").into(),
                             remove,
                             add,
-                            message: format!(
-                                "Added {made} support fin{} — they snap off after printing",
-                                if made == 1 { "" } else { "s" }
-                            ),
+                            message: if made == 1 {
+                                trf!("Added {} support fin — they snap off after printing", made)
+                            } else {
+                                trf!("Added {} support fins — they snap off after printing", made)
+                            },
                         }
                     }),
                 )
@@ -702,7 +706,7 @@ impl App {
                 let objs = world();
                 let h = t.extrude_height;
                 (
-                    "Extruding down…".into(),
+                    tr("Extruding down…").into(),
                     Box::new(move |p: &Progress| {
                         let mut add = vec![];
                         let mut remove = vec![];
@@ -715,18 +719,22 @@ impl App {
                                 }
                                 Err(s3d_core::Error::Cancelled) => return JobOutput::Error("cancelled".into()),
                                 Err(s3d_core::Error::Parse(_)) => {} // nothing below the height on this one
-                                Err(e) => return JobOutput::Error(format!("Extrude down failed on {name}: {e}")),
+                                Err(e) => return JobOutput::Error(trf!("Extrude down failed on {}: {}", name, e)),
                             }
                         }
                         if remove.is_empty() {
-                            return JobOutput::Error("Nothing faces down below that height — raise the plane".into());
+                            return JobOutput::Error(tr("Nothing faces down below that height — raise the plane").into());
                         }
                         let n = remove.len();
                         JobOutput::Replace {
-                            label: "Extrude down".into(),
+                            label: n_("Extrude down").into(),
                             remove,
                             add,
-                            message: format!("Extruded {n} object{} down to the plate", if n == 1 { "" } else { "s" }),
+                            message: if n == 1 {
+                                trf!("Extruded {} object down to the plate", n)
+                            } else {
+                                trf!("Extruded {} objects down to the plate", n)
+                            },
                         }
                     }),
                 )
@@ -737,7 +745,7 @@ impl App {
                 let keep = self.cut.keep;
                 let conn = self.cut.conn;
                 (
-                    "Cutting…".into(),
+                    tr("Cutting…").into(),
                     Box::new(move |p: &Progress| {
                         let mut add = vec![];
                         let mut remove = vec![];
@@ -765,27 +773,31 @@ impl App {
                                     }
                                     remove.push(id);
                                     if keep != CutKeep::Below {
-                                        add.push((format!("{name} (top)"), r.above, color));
+                                        add.push((trf!("{} (top)", name), r.above, color));
                                     }
                                     if keep != CutKeep::Above {
-                                        add.push((format!("{name} (bottom)"), r.below, color));
+                                        add.push((trf!("{} (bottom)", name), r.below, color));
                                     }
                                     // dowel pins stand beside the object
                                     for (k, mut d) in r.dowels.into_iter().enumerate() {
                                         d.translate(glam::Vec3::new(b.max.x + 6.0 + k as f32 * (conn.diameter + 4.0), b.min.y, 0.0));
-                                        add.push((format!("{name} dowel {}", k + 1), d, color));
+                                        add.push((trf!("{} dowel {}", name, k + 1), d, color));
                                     }
                                 }
                                 Err(s3d_core::Error::Cancelled) => return JobOutput::Error("cancelled".into()),
-                                Err(e) => return JobOutput::Error(format!("Cut failed on {name}: {e}")),
+                                Err(e) => return JobOutput::Error(trf!("Cut failed on {}: {}", name, e)),
                             }
                         }
                         if remove.is_empty() {
-                            return JobOutput::Error("The cut plane does not touch the selection".into());
+                            return JobOutput::Error(tr("The cut plane does not touch the selection").into());
                         }
                         let n = add.len();
-                        let note = if short { " — the section is too small for connectors of that size" } else { "" };
-                        JobOutput::Replace { label: "Cut".into(), remove, add, message: format!("Cut into {n} pieces{note}") }
+                        let message = if short {
+                            trf!("Cut into {} pieces — the section is too small for connectors of that size", n)
+                        } else {
+                            trf!("Cut into {} pieces", n)
+                        };
+                        JobOutput::Replace { label: n_("Cut").into(), remove, add, message }
                     }),
                 )
             }
@@ -840,7 +852,7 @@ impl App {
             let h = wall + 2.0;
             let mesh = s3d_core::primitives::frustum(d * 0.5, d * 0.5, h, 48);
             let at = Vec3::new(spot.x, spot.y, spot.z - 1.0 + h * 0.5);
-            let name = self.scene.unique_name(&format!("{} drain hole", o.name));
+            let name = self.scene.unique_name(&trf!("{} drain hole", o.name));
             let hid = self.scene.add_object(name, mesh, s3d_core::Transform { translation: at, ..Default::default() }, None);
             if let Some(ho) = self.scene.get_mut(hid) {
                 ho.hole = true;
@@ -848,7 +860,7 @@ impl App {
             holes.push(hid);
         }
         if !holes.is_empty() {
-            self.info("Hollowed, with a drain hole in the bottom (a hole object: move or resize it as you like)");
+            self.info(tr("Hollowed, with a drain hole in the bottom (a hole object: move or resize it as you like)"));
         }
     }
 }

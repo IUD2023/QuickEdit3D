@@ -3,6 +3,7 @@
 //! the original solids and holes so everything stays editable.
 
 use crate::app::{App, JobOutput};
+use crate::i18n::{n_, tr};
 use crate::preview::BgTask;
 use s3d_core::csg::{self, BoolOp};
 use s3d_core::scene::MeshHandle;
@@ -36,14 +37,14 @@ impl App {
         if self.selection.is_empty() {
             return;
         }
-        self.checkpoint(if hole { "Make hole" } else { "Make solid" });
+        self.checkpoint(if hole { n_("Make hole") } else { n_("Make solid") });
         for id in self.selection.clone() {
             if let Some(o) = self.scene.get_mut(id) {
                 o.hole = hole;
             }
         }
         if hole {
-            self.info("Hole: it cuts whatever it overlaps. Move it around freely; Apply holes makes the cut permanent.");
+            self.info(tr("Hole: it cuts whatever it overlaps. Move it around freely; Apply holes makes the cut permanent."));
         }
     }
 
@@ -157,7 +158,7 @@ impl App {
             }
         }
         if work.is_empty() {
-            self.error("No hole overlaps a solid here");
+            self.error(tr("No hole overlaps a solid here"));
             return;
         }
         // holes are removed only if every solid they overlap gets cut now
@@ -181,7 +182,7 @@ impl App {
                 Some((*s, so.name.clone(), so.color, so.world_mesh(), cutters))
             })
             .collect();
-        self.spawn_job(ctx, "Applying holes…", move |p| {
+        self.spawn_job(ctx, tr("Applying holes…"), move |p| {
             let n = jobs.len() as f32;
             let mut remove = vec![];
             let mut add = vec![];
@@ -195,16 +196,16 @@ impl App {
                         remove.push(s);
                         add.push((name, c, color));
                     }
-                    Err(e) => return JobOutput::Error(format!("Apply holes failed on {name}: {e}")),
+                    Err(e) => return JobOutput::Error(trf!("Apply holes failed on {}: {}", name, e)),
                 }
             }
             let k = add.len();
             remove.extend(remove_holes);
             JobOutput::Replace {
-                label: "Apply holes".into(),
+                label: n_("Apply holes").into(),
                 remove,
                 add,
-                message: format!("Holes applied to {k} object{}", if k == 1 { "" } else { "s" }),
+                message: if k == 1 { trf!("Holes applied to {} object", k) } else { trf!("Holes applied to {} objects", k) },
             }
         });
     }
