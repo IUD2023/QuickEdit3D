@@ -7,7 +7,7 @@ version = "0.4.3"
 edition = "2021"
 rust-version = "1.96"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/p3tr0s/Simply3D"
+repository = "https://github.com/jpribil/Simply3D"
 
 [profile.release]
 opt-level = 3

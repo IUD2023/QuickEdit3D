@@ -1653,6 +1653,8 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
                 ui.label("Printer");
                 printer_combo(app, ui, "settings_printer");
             });
+            ui.separator();
+            language_settings(app, ui);
         });
         app.show_settings = open;
     }
@@ -2291,4 +2293,81 @@ pub fn printer_name(s: &crate::app::Settings) -> Option<&'static str> {
 /// A greyed note that wraps instead of widening its column.
 fn hint(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
     ui.add(egui::Label::new(RichText::new(text.into()).weak()).wrap())
+}
+
+/// Settings ▸ Language: pick one, and make or find the files that translate it.
+fn language_settings(app: &mut App, ui: &mut egui::Ui) {
+    use crate::i18n::{self, tr};
+    // the folders are read when the list opens, so new files show up without a restart
+    let langs = ui.ctx().memory_mut(|m| m.data.get_temp::<std::sync::Arc<Vec<i18n::Language>>>(egui::Id::new("langs")));
+    let langs = langs.unwrap_or_else(|| {
+        let l = std::sync::Arc::new(i18n::available());
+        ui.ctx().memory_mut(|m| m.data.insert_temp(egui::Id::new("langs"), l.clone()));
+        l
+    });
+    let current = i18n::current();
+    let name_of = |code: &str| langs.iter().find(|l| l.code.eq_ignore_ascii_case(code)).map(|l| l.name.clone()).unwrap_or_else(|| code.to_string());
+    let shown = if app.settings.language.is_empty() { trf!("System ({})", name_of(&current)) } else { name_of(&app.settings.language) };
+    let mut pick: Option<String> = None;
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(tr("Language")).strong());
+        let r = egui::ComboBox::from_id_salt("language").selected_text(shown).show_ui(ui, |ui| {
+            if ui.selectable_label(app.settings.language.is_empty(), tr("System language")).clicked() {
+                pick = Some(String::new());
+            }
+            for l in langs.iter() {
+                let (done, all) = i18n::coverage(&l.code);
+                let mut text = l.name.clone();
+                if done < all {
+                    text += &format!("  ({}%)", done * 100 / all.max(1));
+                }
+                let r = ui.selectable_label(app.settings.language.eq_ignore_ascii_case(&l.code), text);
+                let r = if l.files.is_empty() {
+                    r
+                } else {
+                    let files: Vec<String> = l.files.iter().map(|p| p.display().to_string()).collect();
+                    r.on_hover_text(trf!("Texts from: {}", files.join("\n")))
+                };
+                if r.clicked() {
+                    pick = Some(l.code.clone());
+                }
+            }
+        });
+        if r.response.clicked() {
+            // read the folders again next time the list is drawn
+            ui.ctx().memory_mut(|m| m.data.remove::<std::sync::Arc<Vec<i18n::Language>>>(egui::Id::new("langs")));
+        }
+    });
+    if let Some(code) = pick {
+        app.settings.language = code;
+        i18n::set_language(&app.settings.language);
+    }
+    ui.horizontal(|ui| {
+        if ui
+            .button(tr("Create a file to translate"))
+            .on_hover_text(tr("Writes every text of the program with its translation in the current language to a file you can edit in any text editor. Change \"code\" and \"name\" to start a new language."))
+            .clicked()
+        {
+            match i18n::write_template(&current) {
+                Ok(p) => {
+                    app.info(trf!("Written {}", p.display()));
+                    if let Some(d) = p.parent() {
+                        let _ = crate::slicers::shell_open(d.as_os_str());
+                    }
+                }
+                Err(e) => app.error(trf!("Couldn't write the file: {}", e)),
+            }
+        }
+        if ui.button(tr("Open the language folder")).clicked() {
+            if let Some(d) = i18n::user_folder() {
+                let _ = std::fs::create_dir_all(&d);
+                let _ = crate::slicers::shell_open(d.as_os_str());
+            }
+        }
+        if ui.button(tr("Reload")).on_hover_text(tr("Read the language files again after editing them")).clicked() {
+            i18n::set_language(&app.settings.language);
+            ui.ctx().memory_mut(|m| m.data.remove::<std::sync::Arc<Vec<i18n::Language>>>(egui::Id::new("langs")));
+        }
+    });
+    ui.weak(tr("Language files are plain JSON: each English text and its translation. Files in the language folder override the built-in texts."));
 }

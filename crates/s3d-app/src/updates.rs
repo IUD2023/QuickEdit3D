@@ -6,7 +6,7 @@ use egui::RichText;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const REPO: &str = "p3tr0s/Simply3D";
+const REPO: &str = "jpribil/Simply3D";
 pub const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const DAY: u64 = 24 * 60 * 60;
 
@@ -275,7 +275,7 @@ mod tests {
     #[test]
     fn only_github_pages_are_opened() {
         let fallback = format!("https://github.com/{REPO}/releases/latest");
-        let ok = "https://github.com/p3tr0s/Simply3D/releases/tag/v0.5.0";
+        let ok = "https://github.com/jpribil/Simply3D/releases/tag/v0.5.0";
         assert_eq!(release_url(Some(ok)), ok);
         assert_eq!(release_url(None), fallback);
         assert_eq!(release_url(Some("file:///C:/Windows/System32/calc.exe")), fallback);

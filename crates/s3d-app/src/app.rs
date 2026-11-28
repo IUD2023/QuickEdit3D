@@ -90,6 +90,8 @@ pub struct Settings {
     pub last_update_check: u64,
     /// A release you chose not to be reminded about.
     pub skipped_version: String,
+    /// Language code ("" = the system's).
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -139,6 +141,7 @@ impl Default for Settings {
             check_updates: true,
             last_update_check: 0,
             skipped_version: String::new(),
+            language: String::new(),
         }
     }
 }
@@ -674,6 +677,7 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let settings: Settings = cc.storage.and_then(|s| eframe::get_value(s, "settings")).unwrap_or_default();
+        crate::i18n::set_language(&settings.language);
         let mut encode_srgb = true;
         let viewport_ok = if let Some(rs) = cc.wgpu_render_state.as_ref() {
             let r = ViewportRenderer::new(&rs.device, rs.target_format);
