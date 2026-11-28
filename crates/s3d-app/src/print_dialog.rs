@@ -2,6 +2,7 @@
 //! fixes), then save a file or open the plate straight in a slicer.
 
 use crate::app::{App, JobOutput};
+use crate::i18n::{n_, tr};
 use crate::slicers::{self, Slicer};
 use egui::{Color32, RichText};
 use s3d_core::io;
@@ -16,10 +17,10 @@ pub struct PrintState {
 
 /// Formats offered by "Save file…": (label, extension, tip).
 const FORMATS: [(&str, &str, &str); 4] = [
-    ("3MF", "3mf", "Recommended: keeps separate parts, colours and painted areas"),
-    ("STL", "stl", "The classic: one shape per file, no colours"),
-    ("OBJ", "obj", "Widely supported, no painted areas"),
-    ("PLY", "ply", "Mesh with vertex data"),
+    ("3MF", "3mf", n_("Recommended: keeps separate parts, colours and painted areas")),
+    ("STL", "stl", n_("The classic: one shape per file, no colours")),
+    ("OBJ", "obj", n_("Widely supported, no painted areas")),
+    ("PLY", "ply", n_("Mesh with vertex data")),
 ];
 
 enum Fix {
@@ -35,7 +36,7 @@ enum Fix {
 impl App {
     pub fn open_print(&mut self) {
         if self.scene.objects.iter().all(|o| !o.visible || o.hole) {
-            self.error("Nothing to print yet: add a shape or open a model");
+            self.error(tr("Nothing to print yet: add a shape or open a model"));
             return;
         }
         self.print.open = true;
@@ -55,7 +56,7 @@ impl App {
         let only_selected = self.settings.print_selection && !self.selection.is_empty();
         let objs = self.export_objects(only_selected, false);
         if objs.iter().all(|o| o.hole) {
-            self.error("Nothing to print");
+            self.error(tr("Nothing to print"));
             return;
         }
         let name = self
@@ -63,15 +64,15 @@ impl App {
             .as_ref()
             .and_then(|p| p.file_stem())
             .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Simply3D plate".into());
+            .unwrap_or_else(|| tr("Simply3D plate").into());
         let name: String = name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
         let path = slicers::handoff_dir().join(format!("{name}.3mf"));
         // holes are cut in: every slicer understands that
         let opts = io::SaveOptions { cut_holes: true, thumbnail: true };
         self.settings.slicer = slicer.name.clone();
-        self.spawn_write(ctx, format!("Preparing for {}…", slicer.name), move |_p| match io::save_with(&path, &objs, opts) {
+        self.spawn_write(ctx, trf!("Preparing for {}…", slicer.label()), move |_p| match io::save_with(&path, &objs, opts) {
             Ok(()) => JobOutput::Exported { path, slicer: Some(slicer) },
-            Err(e) => JobOutput::Error(format!("Couldn't prepare the file: {e}")),
+            Err(e) => JobOutput::Error(trf!("Couldn't prepare the file: {}", e)),
         });
     }
 
@@ -105,7 +106,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     let mut fix = None;
     let mut send = None;
     let mut save_as = None;
-    egui::Window::new(RichText::new("Ready to print").strong())
+    egui::Window::new(RichText::new(tr("Ready to print")).strong())
         .id(egui::Id::new("print_window"))
         .open(&mut open)
         .collapsible(false)
@@ -116,7 +117,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             ui.set_width(470.0);
             // ----- printer -----
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Printer").strong());
+                ui.label(RichText::new(tr("Printer")).strong());
                 crate::ui::printer_combo(app, ui, "print_printer");
             });
             ui.add_space(6.0);
@@ -127,11 +128,11 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 app.settings.print_selection = false;
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Print").strong());
-                ui.selectable_value(&mut app.settings.print_selection, false, "Everything on the plate");
+                ui.label(RichText::new(tr("Print")).strong());
+                ui.selectable_value(&mut app.settings.print_selection, false, tr("Everything on the plate"));
                 ui.add_enabled_ui(has_sel, |ui| {
-                    ui.selectable_value(&mut app.settings.print_selection, true, "Only the selection")
-                        .on_disabled_hover_text("Select something first");
+                    ui.selectable_value(&mut app.settings.print_selection, true, tr("Only the selection"))
+                        .on_disabled_hover_text(tr("Select something first"));
                 });
             });
             ui.separator();
@@ -165,7 +166,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                 let sc = o.transform.scale;
                 volume += o.mesh.mesh.volume().abs() * (sc.x * sc.y * sc.z).abs() as f64;
             }
-            let n = |v: usize| if v == 1 { "1 part".to_string() } else { format!("{v} parts") };
+            let n = |v: usize| if v == 1 { tr("1 part").to_string() } else { trf!("{} parts", v) };
             let ok_col = if app.settings.dark { Color32::from_rgb(110, 210, 130) } else { Color32::from_rgb(30, 140, 60) };
             let warn_col = if app.settings.dark { Color32::from_rgb(255, 190, 90) } else { Color32::from_rgb(170, 100, 0) };
             let row = |ui: &mut egui::Ui, good: Option<bool>, text: String, buttons: &mut dyn FnMut(&mut egui::Ui)| {
@@ -180,57 +181,57 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| buttons(ui));
                 });
             };
-            row(ui, None, format!("{} · {:.1} cm³ of plastic if printed solid", n(ids.len()), volume / 1000.0), &mut |_| {});
+            row(ui, None, trf!("{} · {} cm³ of plastic if printed solid", n(ids.len()), format!("{:.1}", volume / 1000.0)), &mut |_| {});
             if off.is_empty() && below.is_empty() {
-                row(ui, Some(true), "Everything is on the plate".into(), &mut |_| {});
+                row(ui, Some(true), tr("Everything is on the plate").into(), &mut |_| {});
             }
             if !off.is_empty() {
-                row(ui, Some(false), format!("{} outside the plate", n(off.len())), &mut |ui| {
-                    if ui.small_button("Move onto plate").clicked() {
+                row(ui, Some(false), trf!("{} outside the plate", n(off.len())), &mut |ui| {
+                    if ui.small_button(tr("Move onto plate")).clicked() {
                         fix = Some(Fix::OntoPlate(off.clone()));
                     }
                 });
             }
             if !below.is_empty() {
-                row(ui, Some(false), format!("{} below the plate", n(below.len())), &mut |ui| {
-                    if ui.small_button("Drop to plate").clicked() {
+                row(ui, Some(false), trf!("{} below the plate", n(below.len())), &mut |ui| {
+                    if ui.small_button(tr("Drop to plate")).clicked() {
                         fix = Some(Fix::Drop(below.clone()));
                     }
                 });
             }
             if !floating.is_empty() {
-                row(ui, None, format!("{} not touching the plate (fine if resting on another part)", n(floating.len())), &mut |ui| {
-                    if ui.small_button("Drop").clicked() {
+                row(ui, None, trf!("{} not touching the plate (fine if resting on another part)", n(floating.len())), &mut |ui| {
+                    if ui.small_button(tr("Drop")).clicked() {
                         fix = Some(Fix::Drop(floating.clone()));
                     }
-                    if ui.small_button("Select").clicked() {
+                    if ui.small_button(tr("Select")).clicked() {
                         fix = Some(Fix::Select(floating.clone()));
                     }
                 });
             }
             if oversize.is_empty() {
                 let v = app.build_volume();
-                row(ui, Some(true), format!("Fits the printer ({:.0} × {:.0} × {:.0} mm)", v.x, v.y, v.z), &mut |_| {});
+                row(ui, Some(true), trf!("Fits the printer ({} × {} × {} mm)", format!("{:.0}", v.x), format!("{:.0}", v.y), format!("{:.0}", v.z)), &mut |_| {});
             } else {
-                row(ui, Some(false), format!("{} too big for the printer", n(oversize.len())), &mut |ui| {
-                    if ui.small_button("Split to fit…").on_hover_text("Cut into pieces that fit, with pegs to join them").clicked() {
+                row(ui, Some(false), trf!("{} too big for the printer", n(oversize.len())), &mut |ui| {
+                    if ui.small_button(tr("Split to fit…")).on_hover_text(tr("Cut into pieces that fit, with pegs to join them")).clicked() {
                         fix = Some(Fix::Split(oversize.clone()));
                     }
                 });
             }
             if !broken.is_empty() {
-                row(ui, Some(false), format!("{} not closed (holes or broken faces)", n(broken.len())), &mut |ui| {
-                    if ui.small_button("Repair").clicked() {
+                row(ui, Some(false), trf!("{} not closed (holes or broken faces)", n(broken.len())), &mut |ui| {
+                    if ui.small_button(tr("Repair")).clicked() {
                         fix = Some(Fix::Repair(broken.clone()));
                     }
                 });
             } else if checking {
-                row(ui, None, "Checking the meshes…".into(), &mut |ui| {
+                row(ui, None, tr("Checking the meshes…").into(), &mut |ui| {
                     ui.spinner();
                 });
                 ctx.request_repaint_after(std::time::Duration::from_millis(200));
             } else {
-                row(ui, Some(true), "All parts are closed solids".into(), &mut |_| {});
+                row(ui, Some(true), tr("All parts are closed solids").into(), &mut |_| {});
             }
             // overhangs and thin walls: from the print check, when it's on
             if app.settings.print_check {
@@ -245,81 +246,82 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
                     }
                 }
                 if done < ids.len() {
-                    row(ui, None, "Looking for overhangs and thin walls…".into(), &mut |ui| {
+                    row(ui, None, tr("Looking for overhangs and thin walls…").into(), &mut |ui| {
                         ui.spinner();
                     });
                     ctx.request_repaint_after(std::time::Duration::from_millis(200));
                 } else {
                     let supports = total.overhang_area > 25.0 || total.islands > 0;
                     let text = if supports {
-                        format!(
-                            "Needs supports: {:.1} cm² overhang{}",
-                            total.overhang_area / 100.0,
-                            if total.islands > 0 { format!(", {} floating start{}", total.islands, if total.islands == 1 { "" } else { "s" }) } else { String::new() }
-                        )
+                        let area = format!("{:.1}", total.overhang_area / 100.0);
+                        match total.islands {
+                            0 => trf!("Needs supports: {} cm² overhang", area),
+                            1 => trf!("Needs supports: {} cm² overhang, 1 floating start", area),
+                            k => trf!("Needs supports: {} cm² overhang, {} floating starts", area, k),
+                        }
                     } else {
-                        "No overhangs that need supports".into()
+                        tr("No overhangs that need supports").into()
                     };
                     row(ui, Some(!supports), text, &mut |ui| {
-                        if supports && ui.small_button("Orient").on_hover_text("Turn parts to print with the least overhang").clicked() {
+                        if supports && ui.small_button(tr("Orient")).on_hover_text(tr("Turn parts to print with the least overhang")).clicked() {
                             fix = Some(Fix::Orient(ids.clone()));
                         }
                     });
                     if total.thin_area > 1.0 {
                         let w = app.settings.check.min_wall;
-                        row(ui, Some(false), format!("Walls thinner than {w:.1} mm on {:.1} cm²", total.thin_area / 100.0), &mut |_| {});
+                        row(ui, Some(false), trf!("Walls thinner than {} mm on {} cm²", format!("{w:.1}"), format!("{:.1}", total.thin_area / 100.0)), &mut |_| {});
                     }
                 }
             } else {
-                row(ui, None, "Overhangs and thin walls: not checked".into(), &mut |ui| {
-                    if ui.small_button("Check").on_hover_text("Turn on Print check: colours the problem areas").clicked() {
+                row(ui, None, tr("Overhangs and thin walls: not checked").into(), &mut |ui| {
+                    if ui.small_button(tr("Check")).on_hover_text(tr("Turn on Print check: colours the problem areas")).clicked() {
                         fix = Some(Fix::PrintCheck);
                     }
                 });
             }
             if app.scene.objects.iter().any(|o| o.visible && o.hole) {
-                row(ui, None, "Hole objects are cut into the parts".into(), &mut |_| {});
+                row(ui, None, tr("Hole objects are cut into the parts").into(), &mut |_| {});
             }
             ui.separator();
 
             // ----- send -----
-            ui.label(RichText::new("Open in a slicer").strong());
+            ui.label(RichText::new(tr("Open in a slicer")).strong());
             let list = app.print.slicers.clone().unwrap_or_default();
             let mut pick = list.iter().position(|s| s.name == app.settings.slicer).unwrap_or(0);
             ui.horizontal(|ui| {
                 egui::ComboBox::from_id_salt("print_slicer")
-                    .selected_text(list.get(pick).map(|s| s.name.as_str()).unwrap_or("Default app"))
+                    .selected_text(list.get(pick).map(|s| s.label()).unwrap_or(tr("Default app")))
                     .width(200.0)
                     .show_ui(ui, |ui| {
                         for (i, s) in list.iter().enumerate() {
                             let tip = match &s.launch {
                                 slicers::Launch::Exe(p) => p.display().to_string(),
                                 slicers::Launch::Flatpak(id) => format!("Flatpak {id}"),
-                                slicers::Launch::Default => "Whatever opens 3MF files on this computer".into(),
+                                slicers::Launch::Default => tr("Whatever opens 3MF files on this computer").into(),
                             };
-                            if ui.selectable_label(pick == i, &s.name).on_hover_text(tip).clicked() {
+                            if ui.selectable_label(pick == i, s.label()).on_hover_text(tip).clicked() {
                                 pick = i;
                                 app.settings.slicer = s.name.clone();
                             }
                         }
                     });
                 if let Some(s) = list.get(pick) {
-                    let label = if s.launch == slicers::Launch::Default { "Open".to_string() } else { format!("Open in {}", s.name) };
+                    let label = if s.launch == slicers::Launch::Default { tr("Open").to_string() } else { trf!("Open in {}", s.name) };
                     let b = egui::Button::image_and_text(crate::icons::image("external-link", 15.0, Color32::WHITE), RichText::new(label).strong().color(Color32::WHITE))
                         .fill(crate::ui::ACCENT);
-                    if ui.add(b).on_hover_text("Saves the plate as 3MF and opens it there, ready to slice").clicked() {
+                    if ui.add(b).on_hover_text(tr("Saves the plate as 3MF and opens it there, ready to slice")).clicked() {
                         send = Some(s.clone());
                     }
                 }
             });
             if list.len() <= 1 {
-                ui.weak("No slicer found in the usual places: Open uses the app your computer opens 3MF files with.");
+                ui.weak(tr("No slicer found in the usual places: Open uses the app your computer opens 3MF files with."));
             }
             ui.add_space(6.0);
-            ui.label(RichText::new("Or save a file").strong());
+            ui.label(RichText::new(tr("Or save a file")).strong());
             ui.horizontal(|ui| {
                 for (label, ext, tip) in FORMATS {
-                    if ui.button(format!("{label}…")).on_hover_text(tip).clicked() {
+                    if ui.button(format!("{label}…")).on_hover_text(tr(tip)).clicked() {
                         save_as = Some(ext);
                     }
                 }

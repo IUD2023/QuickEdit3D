@@ -1,6 +1,7 @@
 //! Every action in one registry, searchable from the command palette (Ctrl+K).
 
 use crate::app::{App, GizmoKind, Tool};
+use crate::i18n::{n_, tr};
 use crate::camera::ViewPreset;
 use crate::preview::PreviewKind;
 use crate::text_tool::TextMode;
@@ -9,11 +10,30 @@ use s3d_core::csg::BoolOp;
 use s3d_core::primitives::{Edge, EdgeKind, Primitive};
 
 pub struct Command {
+    /// English name: the identifier (kept in settings.recent_commands); shown via `label()`.
     pub name: &'static str,
     pub group: &'static str,
     pub keys: &'static str,
     pub enabled: fn(&App) -> bool,
     pub run: fn(&mut App, &egui::Context),
+}
+
+impl Command {
+    /// The name in the current language.
+    pub fn label(&self) -> &'static str {
+        tr(self.name)
+    }
+
+    /// Search score against the translated and the English name (and the group).
+    pub fn matches(&self, query: &str) -> Option<i32> {
+        let (name, group) = (tr(self.name), tr(self.group));
+        let s = score(query, name).or_else(|| score(query, &format!("{group} {name}")).map(|s| s - 10));
+        if name == self.name {
+            return s;
+        }
+        let en = score(query, self.name).or_else(|| score(query, &format!("{} {}", self.group, self.name)).map(|s| s - 10));
+        s.max(en)
+    }
 }
 
 fn always(_: &App) -> bool {
@@ -41,233 +61,233 @@ macro_rules! cmd {
 pub fn all() -> Vec<Command> {
     let mut v = vec![
         // file
-        cmd!("File", "New plate", "Ctrl+N", always, |a, _| a.request_new_plate()),
-        cmd!("File", "Open / import…", "Ctrl+O", always, |a, c| a.open_dialog(c)),
-        cmd!("File", "Save", "Ctrl+S", has_objects, |a, c| {
+        cmd!(n_("File"), n_("New plate"), "Ctrl+N", always, |a, _| a.request_new_plate()),
+        cmd!(n_("File"), n_("Open / import…"), "Ctrl+O", always, |a, c| a.open_dialog(c)),
+        cmd!(n_("File"), n_("Save"), "Ctrl+S", has_objects, |a, c| {
             a.save(c);
         }),
-        cmd!("File", "Save as…", "Ctrl+Shift+S", has_objects, |a, c| {
+        cmd!(n_("File"), n_("Save as…"), "Ctrl+Shift+S", has_objects, |a, c| {
             a.save_as_dialog(c, false);
         }),
-        cmd!("File", "Print: check the plate and open it in a slicer", "Ctrl+P", has_objects, |a, _| a.open_print()),
-        cmd!("Help", "Check for updates", "", always, |a, _| a.check_updates(true)),
-        cmd!("File", "Export selection…", "", has_sel, |a, c| {
+        cmd!(n_("File"), n_("Print: check the plate and open it in a slicer"), "Ctrl+P", has_objects, |a, _| a.open_print()),
+        cmd!(n_("Help"), n_("Check for updates"), "", always, |a, _| a.check_updates(true)),
+        cmd!(n_("File"), n_("Export selection…"), "", has_sel, |a, c| {
             a.save_as_dialog(c, true);
         }),
-        cmd!("File", "Settings…", "", always, |a, _| a.show_settings = true),
+        cmd!(n_("File"), n_("Settings…"), "", always, |a, _| a.show_settings = true),
         // edit
-        cmd!("Edit", "Undo", "Ctrl+Z", |a| a.history.can_undo(), |a, _| a.undo()),
-        cmd!("Edit", "Redo", "Ctrl+Y", |a| a.history.can_redo(), |a, _| a.redo()),
-        cmd!("Edit", "Select all", "Ctrl+A", has_objects, |a, _| a.select_all()),
-        cmd!("Edit", "Deselect", "Esc", has_sel, |a, _| a.selection.clear()),
-        cmd!("Edit", "Duplicate", "Ctrl+D", has_sel, |a, _| a.duplicate_selected()),
-        cmd!("Edit", "Delete", "Del", has_sel, |a, _| a.delete_selected()),
+        cmd!(n_("Edit"), n_("Undo"), "Ctrl+Z", |a| a.history.can_undo(), |a, _| a.undo()),
+        cmd!(n_("Edit"), n_("Redo"), "Ctrl+Y", |a| a.history.can_redo(), |a, _| a.redo()),
+        cmd!(n_("Edit"), n_("Select all"), "Ctrl+A", has_objects, |a, _| a.select_all()),
+        cmd!(n_("Edit"), n_("Deselect"), "Esc", has_sel, |a, _| a.selection.clear()),
+        cmd!(n_("Edit"), n_("Duplicate"), "Ctrl+D", has_sel, |a, _| a.duplicate_selected()),
+        cmd!(n_("Edit"), n_("Delete"), "Del", has_sel, |a, _| a.delete_selected()),
         // transform
-        cmd!("Transform", "Move tool", "W", always, |a, _| {
+        cmd!(n_("Transform"), n_("Move tool"), "W", always, |a, _| {
             a.tool = Tool::Select;
             a.gizmo_kind = GizmoKind::Move
         }),
-        cmd!("Transform", "Rotate tool", "E", always, |a, _| {
+        cmd!(n_("Transform"), n_("Rotate tool"), "E", always, |a, _| {
             a.tool = Tool::Select;
             a.gizmo_kind = GizmoKind::Rotate
         }),
-        cmd!("Transform", "Scale tool", "R", always, |a, _| {
+        cmd!(n_("Transform"), n_("Scale tool"), "R", always, |a, _| {
             a.tool = Tool::Select;
             a.gizmo_kind = GizmoKind::Scale
         }),
-        cmd!("Transform", "Hide gizmo", "Q", always, |a, _| a.gizmo_kind = GizmoKind::Off),
-        cmd!("Transform", "Toggle grid snapping", "", always, |a, _| a.settings.snap_enabled = !a.settings.snap_enabled),
-        cmd!("Transform", "Toggle object snapping", "", always, |a, _| a.settings.snap_objects = !a.settings.snap_objects),
-        cmd!("View", "Mouse: 3D Builder style (left-drag orbits)", "", always, |a, _| a.settings.left_drag = crate::app::LeftDrag::Orbit),
-        cmd!("View", "Mouse: CAD style (left-drag box-selects)", "", always, |a, _| a.settings.left_drag = crate::app::LeftDrag::BoxSelect),
-        cmd!("Transform", "Drop to plate", "D", has_sel, |a, _| a.drop_selected()),
-        cmd!("Transform", "Centre on plate", "", has_sel, |a, _| a.center_selected_on_plate()),
-        cmd!("Transform", "Move back onto the plate", "", has_sel, |a, _| {
+        cmd!(n_("Transform"), n_("Hide gizmo"), "Q", always, |a, _| a.gizmo_kind = GizmoKind::Off),
+        cmd!(n_("Transform"), n_("Toggle grid snapping"), "", always, |a, _| a.settings.snap_enabled = !a.settings.snap_enabled),
+        cmd!(n_("Transform"), n_("Toggle object snapping"), "", always, |a, _| a.settings.snap_objects = !a.settings.snap_objects),
+        cmd!(n_("View"), n_("Mouse: 3D Builder style (left-drag orbits)"), "", always, |a, _| a.settings.left_drag = crate::app::LeftDrag::Orbit),
+        cmd!(n_("View"), n_("Mouse: CAD style (left-drag box-selects)"), "", always, |a, _| a.settings.left_drag = crate::app::LeftDrag::BoxSelect),
+        cmd!(n_("Transform"), n_("Drop to plate"), "D", has_sel, |a, _| a.drop_selected()),
+        cmd!(n_("Transform"), n_("Centre on plate"), "", has_sel, |a, _| a.center_selected_on_plate()),
+        cmd!(n_("Transform"), n_("Move back onto the plate"), "", has_sel, |a, _| {
             let ids = a.selection.clone();
             a.fit_onto_plate(&ids)
         }),
-        cmd!("Transform", "Lay flat on face", "L", always, |a, _| a.tool = Tool::LayFlat),
-        cmd!("Transform", "Reset rotation & scale", "", has_sel, |a, _| a.reset_transform_selected()),
-        cmd!("Transform", "Bake rotation & scale into the shape", "", has_sel, |a, _| a.bake_selected()),
-        cmd!("Transform", "Rotate 90° around X", "", has_sel, |a, _| a.rotate_selection(0, 90.0)),
-        cmd!("Transform", "Rotate 90° around Y", "", has_sel, |a, _| a.rotate_selection(1, 90.0)),
-        cmd!("Transform", "Rotate 90° around Z", "", has_sel, |a, _| a.rotate_selection(2, 90.0)),
-        cmd!("Transform", "Mirror X", "", has_sel, |a, _| a.mirror_selected(0)),
-        cmd!("Transform", "Mirror Y", "", has_sel, |a, _| a.mirror_selected(1)),
-        cmd!("Transform", "Mirror Z", "", has_sel, |a, _| a.mirror_selected(2)),
+        cmd!(n_("Transform"), n_("Lay flat on face"), "L", always, |a, _| a.tool = Tool::LayFlat),
+        cmd!(n_("Transform"), n_("Reset rotation & scale"), "", has_sel, |a, _| a.reset_transform_selected()),
+        cmd!(n_("Transform"), n_("Bake rotation & scale into the shape"), "", has_sel, |a, _| a.bake_selected()),
+        cmd!(n_("Transform"), n_("Rotate 90° around X"), "", has_sel, |a, _| a.rotate_selection(0, 90.0)),
+        cmd!(n_("Transform"), n_("Rotate 90° around Y"), "", has_sel, |a, _| a.rotate_selection(1, 90.0)),
+        cmd!(n_("Transform"), n_("Rotate 90° around Z"), "", has_sel, |a, _| a.rotate_selection(2, 90.0)),
+        cmd!(n_("Transform"), n_("Mirror X"), "", has_sel, |a, _| a.mirror_selected(0)),
+        cmd!(n_("Transform"), n_("Mirror Y"), "", has_sel, |a, _| a.mirror_selected(1)),
+        cmd!(n_("Transform"), n_("Mirror Z"), "", has_sel, |a, _| a.mirror_selected(2)),
         // arrange
-        cmd!("Arrange", "Align left (X min)", "", two_sel, |a, _| a.align(0, 0)),
-        cmd!("Arrange", "Align centres X", "", two_sel, |a, _| a.align(0, 1)),
-        cmd!("Arrange", "Align right (X max)", "", two_sel, |a, _| a.align(0, 2)),
-        cmd!("Arrange", "Align front (Y min)", "", two_sel, |a, _| a.align(1, 0)),
-        cmd!("Arrange", "Align centres Y", "", two_sel, |a, _| a.align(1, 1)),
-        cmd!("Arrange", "Align back (Y max)", "", two_sel, |a, _| a.align(1, 2)),
-        cmd!("Arrange", "Align bottoms (Z min)", "", two_sel, |a, _| a.align(2, 0)),
-        cmd!("Arrange", "Align centres Z", "", two_sel, |a, _| a.align(2, 1)),
-        cmd!("Arrange", "Align tops (Z max)", "", two_sel, |a, _| a.align(2, 2)),
-        cmd!("Arrange", "Orient: turn parts for the least overhang", "", has_objects, |a, _| a.auto_orient_selected()),
-        cmd!("Arrange", "Arrange: pack the parts on the plate", "A", has_objects, |a, _| {
+        cmd!(n_("Arrange"), n_("Align left (X min)"), "", two_sel, |a, _| a.align(0, 0)),
+        cmd!(n_("Arrange"), n_("Align centres X"), "", two_sel, |a, _| a.align(0, 1)),
+        cmd!(n_("Arrange"), n_("Align right (X max)"), "", two_sel, |a, _| a.align(0, 2)),
+        cmd!(n_("Arrange"), n_("Align front (Y min)"), "", two_sel, |a, _| a.align(1, 0)),
+        cmd!(n_("Arrange"), n_("Align centres Y"), "", two_sel, |a, _| a.align(1, 1)),
+        cmd!(n_("Arrange"), n_("Align back (Y max)"), "", two_sel, |a, _| a.align(1, 2)),
+        cmd!(n_("Arrange"), n_("Align bottoms (Z min)"), "", two_sel, |a, _| a.align(2, 0)),
+        cmd!(n_("Arrange"), n_("Align centres Z"), "", two_sel, |a, _| a.align(2, 1)),
+        cmd!(n_("Arrange"), n_("Align tops (Z max)"), "", two_sel, |a, _| a.align(2, 2)),
+        cmd!(n_("Arrange"), n_("Orient: turn parts for the least overhang"), "", has_objects, |a, _| a.auto_orient_selected()),
+        cmd!(n_("Arrange"), n_("Arrange: pack the parts on the plate"), "A", has_objects, |a, _| {
             let g = a.settings.arrange_gap;
             a.auto_arrange(g)
         }),
-        cmd!("Arrange", "Distribute along X", "", three_sel, |a, _| a.distribute(0)),
-        cmd!("Arrange", "Distribute along Y", "", three_sel, |a, _| a.distribute(1)),
-        cmd!("Arrange", "Distribute along Z", "", three_sel, |a, _| a.distribute(2)),
-        cmd!("Arrange", "Array copies…", "", has_sel, |a, _| {
+        cmd!(n_("Arrange"), n_("Distribute along X"), "", three_sel, |a, _| a.distribute(0)),
+        cmd!(n_("Arrange"), n_("Distribute along Y"), "", three_sel, |a, _| a.distribute(1)),
+        cmd!(n_("Arrange"), n_("Distribute along Z"), "", three_sel, |a, _| a.distribute(2)),
+        cmd!(n_("Arrange"), n_("Array copies…"), "", has_sel, |a, _| {
             a.tool = Tool::Select;
             a.array_open = true
         }),
         // combine
-        cmd!("Combine", "Merge (join into one solid)", "", two_sel, |a, c| a.boolean_selected(c, BoolOp::Union)),
-        cmd!("Combine", "Subtract", "", two_sel, |a, c| a.boolean_selected(c, BoolOp::Subtract)),
-        cmd!("Combine", "Intersect", "", two_sel, |a, c| a.boolean_selected(c, BoolOp::Intersect)),
-        cmd!("Combine", "Combine (into one object, no boolean)", "", two_sel, |a, _| a.merge_selected()),
-        cmd!("Combine", "Separate into loose parts", "", has_sel, |a, c| a.split_selected(c)),
-        cmd!("Combine", "Cut with plane…", "", has_sel, |a, _| a.start_cut()),
+        cmd!(n_("Combine"), n_("Merge (join into one solid)"), "", two_sel, |a, c| a.boolean_selected(c, BoolOp::Union)),
+        cmd!(n_("Combine"), n_("Subtract"), "", two_sel, |a, c| a.boolean_selected(c, BoolOp::Subtract)),
+        cmd!(n_("Combine"), n_("Intersect"), "", two_sel, |a, c| a.boolean_selected(c, BoolOp::Intersect)),
+        cmd!(n_("Combine"), n_("Combine (into one object, no boolean)"), "", two_sel, |a, _| a.merge_selected()),
+        cmd!(n_("Combine"), n_("Separate into loose parts"), "", has_sel, |a, c| a.split_selected(c)),
+        cmd!(n_("Combine"), n_("Cut with plane…"), "", has_sel, |a, _| a.start_cut()),
         // mesh
-        cmd!("Mesh", "Simplify (preview)", "", has_sel, |a, _| {
+        cmd!(n_("Mesh"), n_("Simplify (preview)"), "", has_sel, |a, _| {
             a.start_preview(PreviewKind::Simplify)
         }),
-        cmd!("Mesh", "Smooth (preview)", "", has_sel, |a, _| {
+        cmd!(n_("Mesh"), n_("Smooth (preview)"), "", has_sel, |a, _| {
             a.start_preview(PreviewKind::Smooth)
         }),
-        cmd!("Mesh", "Round edges / bevel (preview)", "", has_sel, |a, _| {
+        cmd!(n_("Mesh"), n_("Round edges / bevel (preview)"), "", has_sel, |a, _| {
             a.start_preview(PreviewKind::Round)
         }),
-        cmd!("Mesh", "Make solid: rebuild broken / open meshes as one closed solid (preview)", "", has_sel, |a, _| {
+        cmd!(n_("Mesh"), n_("Make solid: rebuild broken / open meshes as one closed solid (preview)"), "", has_sel, |a, _| {
             a.start_preview(PreviewKind::MakeSolid)
         }),
-        cmd!("Mesh", "Remesh: even triangles (preview)", "", has_sel, |a, _| {
+        cmd!(n_("Mesh"), n_("Remesh: even triangles (preview)"), "", has_sel, |a, _| {
             a.mesh_tools.solid_adaptive = false;
             a.start_preview(PreviewKind::MakeSolid)
         }),
-        cmd!("Mesh", "Pattern / lattice: wireframe, Voronoi, gyroid (preview)", "", has_sel, |a, _| {
+        cmd!(n_("Mesh"), n_("Pattern / lattice: wireframe, Voronoi, gyroid (preview)"), "", has_sel, |a, _| {
             a.start_preview(PreviewKind::Pattern)
         }),
-        cmd!("Mesh", "Hollow: shell with wall thickness (preview)", "", has_sel, |a, _| {
+        cmd!(n_("Mesh"), n_("Hollow: shell with wall thickness (preview)"), "", has_sel, |a, _| {
             a.start_preview(PreviewKind::Hollow)
         }),
-        cmd!("Mesh", "Extrude down to the plate (preview)", "", has_sel, |a, _| {
+        cmd!(n_("Mesh"), n_("Extrude down to the plate (preview)"), "", has_sel, |a, _| {
             a.start_extrude_down()
         }),
-        cmd!("Mesh", "Support fins under holes and slots (preview)", "", has_sel, |a, _| {
+        cmd!(n_("Mesh"), n_("Support fins under holes and slots (preview)"), "", has_sel, |a, _| {
             a.start_preview(PreviewKind::Fins)
         }),
-        cmd!("Mesh", "Apply preview", "Enter", |a| a.preview.is_some(), |a, _| a.apply_preview()),
-        cmd!("Mesh", "Cancel preview", "Esc", |a| a.preview.is_some(), |a, _| a.cancel_preview()),
-        cmd!("Mesh", "Repair", "", has_sel, |a, c| a.repair_selected(c)),
-        cmd!("Mesh", "Analyse mesh (side panel → Health)", "", has_sel, |a, _| a.settings.sidebar = true),
+        cmd!(n_("Mesh"), n_("Apply preview"), "Enter", |a| a.preview.is_some(), |a, _| a.apply_preview()),
+        cmd!(n_("Mesh"), n_("Cancel preview"), "Esc", |a| a.preview.is_some(), |a, _| a.cancel_preview()),
+        cmd!(n_("Mesh"), n_("Repair"), "", has_sel, |a, c| a.repair_selected(c)),
+        cmd!(n_("Mesh"), n_("Analyse mesh (side panel → Health)"), "", has_sel, |a, _| a.settings.sidebar = true),
         // view
-        cmd!("View", "Front view", "1", always, |a, _| a.settings.camera.set_preset(ViewPreset::Front)),
-        cmd!("View", "Back view", "", always, |a, _| a.settings.camera.set_preset(ViewPreset::Back)),
-        cmd!("View", "Left view", "", always, |a, _| a.settings.camera.set_preset(ViewPreset::Left)),
-        cmd!("View", "Right view", "3", always, |a, _| a.settings.camera.set_preset(ViewPreset::Right)),
-        cmd!("View", "Top view", "7", always, |a, _| a.settings.camera.set_preset(ViewPreset::Top)),
-        cmd!("View", "Bottom view", "", always, |a, _| a.settings.camera.set_preset(ViewPreset::Bottom)),
-        cmd!("View", "Isometric view", "0", always, |a, _| a.settings.camera.set_preset(ViewPreset::Iso)),
-        cmd!("View", "Toggle orthographic", "O", always, |a, _| a.settings.camera.ortho = !a.settings.camera.ortho),
-        cmd!("View", "Smooth shading on / off", "Shift+S", always, |a, _| a.settings.smooth_shading = !a.settings.smooth_shading),
-        cmd!("View", "Wireframe on / off", "Shift+W", always, |a, _| a.settings.wireframe = !a.settings.wireframe),
-        cmd!("View", "Frame selection", "F", always, |a, _| a.frame_selection()),
-        cmd!("View", "Frame all", "Home", always, |a, _| a.frame_all()),
-        cmd!("View", "Toggle see-through for overlapping objects", "", always, |a, _| a.settings.see_through = !a.settings.see_through),
-        cmd!("View", "Toggle build plate", "", always, |a, _| a.settings.show_plate = !a.settings.show_plate),
-        cmd!("Mesh", "Split to fit the printer (cut into pieces with pegs)…", "", has_sel, |a, _| a.split_dialog = true),
-        cmd!("View", "Toggle print check (overhangs, thin walls, islands)", "", always, |a, _| a.settings.print_check =
+        cmd!(n_("View"), n_("Front view"), "1", always, |a, _| a.settings.camera.set_preset(ViewPreset::Front)),
+        cmd!(n_("View"), n_("Back view"), "", always, |a, _| a.settings.camera.set_preset(ViewPreset::Back)),
+        cmd!(n_("View"), n_("Left view"), "", always, |a, _| a.settings.camera.set_preset(ViewPreset::Left)),
+        cmd!(n_("View"), n_("Right view"), "3", always, |a, _| a.settings.camera.set_preset(ViewPreset::Right)),
+        cmd!(n_("View"), n_("Top view"), "7", always, |a, _| a.settings.camera.set_preset(ViewPreset::Top)),
+        cmd!(n_("View"), n_("Bottom view"), "", always, |a, _| a.settings.camera.set_preset(ViewPreset::Bottom)),
+        cmd!(n_("View"), n_("Isometric view"), "0", always, |a, _| a.settings.camera.set_preset(ViewPreset::Iso)),
+        cmd!(n_("View"), n_("Toggle orthographic"), "O", always, |a, _| a.settings.camera.ortho = !a.settings.camera.ortho),
+        cmd!(n_("View"), n_("Smooth shading on / off"), "Shift+S", always, |a, _| a.settings.smooth_shading = !a.settings.smooth_shading),
+        cmd!(n_("View"), n_("Wireframe on / off"), "Shift+W", always, |a, _| a.settings.wireframe = !a.settings.wireframe),
+        cmd!(n_("View"), n_("Frame selection"), "F", always, |a, _| a.frame_selection()),
+        cmd!(n_("View"), n_("Frame all"), "Home", always, |a, _| a.frame_all()),
+        cmd!(n_("View"), n_("Toggle see-through for overlapping objects"), "", always, |a, _| a.settings.see_through = !a.settings.see_through),
+        cmd!(n_("View"), n_("Toggle build plate"), "", always, |a, _| a.settings.show_plate = !a.settings.show_plate),
+        cmd!(n_("Mesh"), n_("Split to fit the printer (cut into pieces with pegs)…"), "", has_sel, |a, _| a.split_dialog = true),
+        cmd!(n_("View"), n_("Toggle print check (overhangs, thin walls, islands)"), "", always, |a, _| a.settings.print_check =
             !a.settings.print_check),
-        cmd!("View", "Toggle dimensions", "", always, |a, _| a.settings.show_dimensions = !a.settings.show_dimensions),
-        cmd!("View", "Toggle dark theme", "", always, |a, c| {
+        cmd!(n_("View"), n_("Toggle dimensions"), "", always, |a, _| a.settings.show_dimensions = !a.settings.show_dimensions),
+        cmd!(n_("View"), n_("Toggle dark theme"), "", always, |a, c| {
             a.settings.dark = !a.settings.dark;
             crate::ui::apply_theme(c, a.settings.dark)
         }),
-        cmd!("Tools", "Measure", "M", always, |a, _| a.tool = Tool::Measure),
-        cmd!("Tools", "Text: add 3D text", "T", always, |a, _| {
+        cmd!(n_("Tools"), n_("Measure"), "M", always, |a, _| a.tool = Tool::Measure),
+        cmd!(n_("Tools"), n_("Text: add 3D text"), "T", always, |a, _| {
             a.settings.text.mode = TextMode::Object;
             a.start_text_tool()
         }),
-        cmd!("Tools", "Text: emboss onto a face", "", has_objects, |a, _| {
+        cmd!(n_("Tools"), n_("Text: emboss onto a face"), "", has_objects, |a, _| {
             a.settings.text.mode = TextMode::Emboss;
             a.start_text_tool()
         }),
-        cmd!("Tools", "Text: engrave into a face", "", has_objects, |a, _| {
+        cmd!(n_("Tools"), n_("Text: engrave into a face"), "", has_objects, |a, _| {
             a.settings.text.mode = TextMode::Engrave;
             a.start_text_tool()
         }),
-        cmd!("Tools", "Sketch: draw shapes, then extrude or revolve them", "K", always, |a, _| a.start_sketch_tool()),
-        cmd!("Tools", "Picture to 3D (contour, height map, stamp, lithophane)…", "", always, |a, c| a.image_dialog(c)),
-        cmd!("Tools", "Paint colours (multi-colour / AMS)", "P", has_objects, |a, _| a.start_paint_tool()),
-        cmd!("Tools", "Select faces: extrude, push in, delete, copy as solid", "S", has_objects, |a, _| a.start_faces_tool()),
-        cmd!("Tools", "Sculpt: draw, inflate, smooth, flatten, grab", "B", has_objects, |a, _| a.start_sculpt_tool()),
-        cmd!("Tools", "Texture: knurl, carbon fibre, wood, leather, picture… pressed into the surface", "", has_objects, |a, _| a
+        cmd!(n_("Tools"), n_("Sketch: draw shapes, then extrude or revolve them"), "K", always, |a, _| a.start_sketch_tool()),
+        cmd!(n_("Tools"), n_("Picture to 3D (contour, height map, stamp, lithophane)…"), "", always, |a, c| a.image_dialog(c)),
+        cmd!(n_("Tools"), n_("Paint colours (multi-colour / AMS)"), "P", has_objects, |a, _| a.start_paint_tool()),
+        cmd!(n_("Tools"), n_("Select faces: extrude, push in, delete, copy as solid"), "S", has_objects, |a, _| a.start_faces_tool()),
+        cmd!(n_("Tools"), n_("Sculpt: draw, inflate, smooth, flatten, grab"), "B", has_objects, |a, _| a.start_sculpt_tool()),
+        cmd!(n_("Tools"), n_("Texture: knurl, carbon fibre, wood, leather, picture… pressed into the surface"), "", has_objects, |a, _| a
             .start_texture_tool()),
-        cmd!("Tools", "Paint: clear paint from selection", "", has_sel, |a, _| a.clear_paint_selected()),
-        cmd!("Tools", "Paint: refine selection for finer painting", "", has_sel, |a, c| a.refine_for_paint(c)),
-        cmd!("View", "Section view", "X", has_objects, |a, _| a.toggle_section()),
+        cmd!(n_("Tools"), n_("Paint: clear paint from selection"), "", has_sel, |a, _| a.clear_paint_selected()),
+        cmd!(n_("Tools"), n_("Paint: refine selection for finer painting"), "", has_sel, |a, c| a.refine_for_paint(c)),
+        cmd!(n_("View"), n_("Section view"), "X", has_objects, |a, _| a.toggle_section()),
         // organise
-        cmd!("Organise", "Group", "Ctrl+G", two_sel, |a, _| a.group_selected()),
-        cmd!("Combine", "Type: hole (cuts what it overlaps)", "", has_sel, |a, _| a.set_hole_selected(true)),
-        cmd!("Combine", "Type: solid (not a hole)", "", has_sel, |a, _| a.set_hole_selected(false)),
-        cmd!("Combine", "Apply holes (make the cut permanent)", "", |a| a.scene.objects.iter().any(|o| o.hole), |a, c| a
+        cmd!(n_("Organise"), n_("Group"), "Ctrl+G", two_sel, |a, _| a.group_selected()),
+        cmd!(n_("Combine"), n_("Type: hole (cuts what it overlaps)"), "", has_sel, |a, _| a.set_hole_selected(true)),
+        cmd!(n_("Combine"), n_("Type: solid (not a hole)"), "", has_sel, |a, _| a.set_hole_selected(false)),
+        cmd!(n_("Combine"), n_("Apply holes (make the cut permanent)"), "", |a| a.scene.objects.iter().any(|o| o.hole), |a, c| a
             .apply_holes_selected(c)),
-        cmd!("Organise", "Ungroup", "Ctrl+Shift+G", |a| a.can_ungroup(), |a, _| a.ungroup_selected()),
-        cmd!("Organise", "Hide selected", "H", has_sel, |a, _| a.hide_selected()),
-        cmd!("Organise", "Show all", "Shift+H", |a| a.any_hidden(), |a, _| a.show_all()),
-        cmd!("Organise", "Isolate selection (show only it)", "I", |a| has_sel(a) || a.isolated.is_some(), |a, _| a.toggle_isolate()),
-        cmd!("Organise", "Lock / unlock selected", "Ctrl+L", has_sel, |a, _| a.toggle_lock_selected()),
-        cmd!("Organise", "Unlock everything", "", |a| a.scene.objects.iter().any(|o| o.locked), |a, _| {
+        cmd!(n_("Organise"), n_("Ungroup"), "Ctrl+Shift+G", |a| a.can_ungroup(), |a, _| a.ungroup_selected()),
+        cmd!(n_("Organise"), n_("Hide selected"), "H", has_sel, |a, _| a.hide_selected()),
+        cmd!(n_("Organise"), n_("Show all"), "Shift+H", |a| a.any_hidden(), |a, _| a.show_all()),
+        cmd!(n_("Organise"), n_("Isolate selection (show only it)"), "I", |a| has_sel(a) || a.isolated.is_some(), |a, _| a.toggle_isolate()),
+        cmd!(n_("Organise"), n_("Lock / unlock selected"), "Ctrl+L", has_sel, |a, _| a.toggle_lock_selected()),
+        cmd!(n_("Organise"), n_("Unlock everything"), "", |a| a.scene.objects.iter().any(|o| o.locked), |a, _| {
             let ids: Vec<_> = a.scene.objects.iter().filter(|o| o.locked).map(|o| o.id).collect();
             a.set_locked(&ids, false)
         }),
         // help
-        cmd!("Help", "Keyboard & mouse", "", always, |a, _| a.show_shortcuts = true),
-        cmd!("Help", "About", "", always, |a, _| a.show_about = true),
-        cmd!("Help", "Input diagnostics (debug)", "F12", always, |a, _| a.debug.toggle()),
+        cmd!(n_("Help"), n_("Keyboard & mouse"), "", always, |a, _| a.show_shortcuts = true),
+        cmd!(n_("Help"), n_("About"), "", always, |a, _| a.show_about = true),
+        cmd!(n_("Help"), n_("Input diagnostics (debug)"), "F12", always, |a, _| a.debug.toggle()),
     ];
     // add-shape entries
     for (name, label) in [
-        ("Cube", "Add cube (box)"),
-        ("Cylinder", "Add cylinder"),
-        ("Cone", "Add cone"),
-        ("Sphere", "Add sphere"),
-        ("Torus", "Add torus"),
-        ("Tube", "Add tube"),
-        ("Pyramid", "Add pyramid"),
-        ("Wedge", "Add wedge"),
+        ("Cube", n_("Add cube (box)")),
+        ("Cylinder", n_("Add cylinder")),
+        ("Cone", n_("Add cone")),
+        ("Sphere", n_("Add sphere")),
+        ("Torus", n_("Add torus")),
+        ("Tube", n_("Add tube")),
+        ("Pyramid", n_("Add pyramid")),
+        ("Wedge", n_("Add wedge")),
     ] {
-        v.push(Command { group: "Add", name: label, keys: "", enabled: always, run: add_fn(name) });
+        v.push(Command { group: n_("Add"), name: label, keys: "", enabled: always, run: add_fn(name) });
     }
-    v.push(cmd!("Add", "Add bolt (metric, inch or custom thread)", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Bolt"))));
-    v.push(cmd!("Add", "Add gear (involute spur gear)", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Gear"))));
-    v.push(cmd!("Add", "Add box with lid (enclosure, dividers)", "", always, |a, _| a.add_dialog =
+    v.push(cmd!(n_("Add"), n_("Add bolt (metric, inch or custom thread)"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Bolt"))));
+    v.push(cmd!(n_("Add"), n_("Add gear (involute spur gear)"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Gear"))));
+    v.push(cmd!(n_("Add"), n_("Add box with lid (enclosure, dividers)"), "", always, |a, _| a.add_dialog =
         Some(Primitive::default_for("Box with lid"))));
-    v.push(cmd!("Add", "Add Gridfinity bin", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Gridfinity bin"))));
-    v.push(cmd!("Add", "Add Gridfinity baseplate", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Gridfinity baseplate"))));
-    v.push(cmd!("Add", "Add brick (LEGO-compatible)", "", always, |a, _| a.add_dialog =
+    v.push(cmd!(n_("Add"), n_("Add Gridfinity bin"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Gridfinity bin"))));
+    v.push(cmd!(n_("Add"), n_("Add Gridfinity baseplate"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Gridfinity baseplate"))));
+    v.push(cmd!(n_("Add"), n_("Add brick (LEGO-compatible)"), "", always, |a, _| a.add_dialog =
         Some(Primitive::default_for("Brick (LEGO-compatible)"))));
-    v.push(cmd!("Add", "Add plate (LEGO-compatible)", "", always, |a, _| a.add_dialog =
+    v.push(cmd!(n_("Add"), n_("Add plate (LEGO-compatible)"), "", always, |a, _| a.add_dialog =
         Some(Primitive::default_for("Plate (LEGO-compatible)"))));
     v.push(
-        cmd!("Add", "Add tile (LEGO-compatible)", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Tile (LEGO-compatible)")))
+        cmd!(n_("Add"), n_("Add tile (LEGO-compatible)"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Tile (LEGO-compatible)")))
     );
-    v.push(cmd!("Add", "Add brick (DUPLO-compatible)", "", always, |a, _| a.add_dialog =
+    v.push(cmd!(n_("Add"), n_("Add brick (DUPLO-compatible)"), "", always, |a, _| a.add_dialog =
         Some(Primitive::default_for("Brick (DUPLO-compatible)"))));
-    v.push(cmd!("Add", "Add plate (DUPLO-compatible)", "", always, |a, _| a.add_dialog =
+    v.push(cmd!(n_("Add"), n_("Add plate (DUPLO-compatible)"), "", always, |a, _| a.add_dialog =
         Some(Primitive::default_for("Plate (DUPLO-compatible)"))));
-    v.push(cmd!("Add", "Add tile (DUPLO-compatible)", "", always, |a, _| a.add_dialog =
+    v.push(cmd!(n_("Add"), n_("Add tile (DUPLO-compatible)"), "", always, |a, _| a.add_dialog =
         Some(Primitive::default_for("Tile (DUPLO-compatible)"))));
-    v.push(cmd!("Add", "Add spring (compression)", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Spring"))));
-    v.push(cmd!("Add", "Add hinge (print-in-place)", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Hinge"))));
-    v.push(cmd!("Add", "Add snap-fit clip", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Snap-fit clip"))));
-    v.push(cmd!("Add", "Add nut", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Nut"))));
-    v.push(cmd!("Add", "Add threaded rod", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Threaded rod"))));
-    v.push(cmd!("Add", "Add threaded hole (tapped hole)", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Threaded hole"))));
-    v.push(cmd!("Add", "Add cap / jar lid (screw-on)", "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Cap / jar lid"))));
-    v.push(cmd!("Add", "Add threaded tube (jar neck)", "", always, |a, _| a.add_dialog =
+    v.push(cmd!(n_("Add"), n_("Add spring (compression)"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Spring"))));
+    v.push(cmd!(n_("Add"), n_("Add hinge (print-in-place)"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Hinge"))));
+    v.push(cmd!(n_("Add"), n_("Add snap-fit clip"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Snap-fit clip"))));
+    v.push(cmd!(n_("Add"), n_("Add nut"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Nut"))));
+    v.push(cmd!(n_("Add"), n_("Add threaded rod"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Threaded rod"))));
+    v.push(cmd!(n_("Add"), n_("Add threaded hole (tapped hole)"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Threaded hole"))));
+    v.push(cmd!(n_("Add"), n_("Add cap / jar lid (screw-on)"), "", always, |a, _| a.add_dialog = Some(Primitive::default_for("Cap / jar lid"))));
+    v.push(cmd!(n_("Add"), n_("Add threaded tube (jar neck)"), "", always, |a, _| a.add_dialog =
         Some(Primitive::default_for("Threaded tube (jar neck)"))));
-    v.push(cmd!("Add", "Add rounded box", "", always, |a, _| {
+    v.push(cmd!(n_("Add"), n_("Add rounded box"), "", always, |a, _| {
         a.add_dialog = Some(Primitive::Box { size: glam::Vec3::splat(20.0), edge: Edge { kind: EdgeKind::Fillet, ..Default::default() } })
     }));
-    v.push(cmd!("Add", "Add chamfered box", "", always, |a, _| {
+    v.push(cmd!(n_("Add"), n_("Add chamfered box"), "", always, |a, _| {
         a.add_dialog = Some(Primitive::Box { size: glam::Vec3::splat(20.0), edge: Edge { kind: EdgeKind::Chamfer, ..Default::default() } })
     }));
     v
@@ -350,7 +370,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .iter()
         .enumerate()
         .filter_map(|(i, c)| {
-            let s = score(&pal.query, c.name).or_else(|| score(&pal.query, &format!("{} {}", c.group, c.name)).map(|s| s - 10))?;
+            let s = c.matches(&pal.query)?;
             let recent_bonus = app.settings.recent_commands.iter().position(|r| r == c.name).map(|p| 30 - p as i32 * 3).unwrap_or(0);
             let enabled_bonus = if (c.enabled)(app) { 15 } else { 0 };
             Some((s + recent_bonus + enabled_bonus, i))
@@ -392,7 +412,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         .show(ctx, |ui| {
             let te = ui.add(
                 egui::TextEdit::singleline(&mut pal.query)
-                    .hint_text("Type a command…  (↑↓ to pick, Enter to run, Esc to close)")
+                    .hint_text(tr("Type a command…  (↑↓ to pick, Enter to run, Esc to close)"))
                     .desired_width(f32::INFINITY)
                     .font(egui::TextStyle::Heading),
             );
@@ -405,7 +425,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             }
             ui.separator();
             if ranked.is_empty() {
-                ui.weak("No matching command");
+                ui.weak(tr("No matching command"));
             }
             for (row, (_, i)) in ranked.iter().enumerate() {
                 let c = &cmds[*i];
@@ -414,12 +434,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 let resp = ui
                     .horizontal(|ui| {
                         ui.set_min_width(ui.available_width());
-                        let mut name = RichText::new(c.name);
+                        let mut name = RichText::new(c.label());
                         if !enabled {
                             name = name.weak();
                         }
                         let r = ui.add(egui::Button::selectable(selected, name).frame_when_inactive(false));
-                        ui.weak(c.group);
+                        ui.weak(tr(c.group));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if !c.keys.is_empty() {
                                 ui.label(RichText::new(c.keys).monospace().color(Color32::GRAY));
@@ -437,7 +457,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             }
             if ranked.iter().any(|(_, i)| !(cmds[*i].enabled)(app)) {
                 ui.add_space(2.0);
-                ui.weak("Greyed-out commands need a (larger) selection.");
+                ui.weak(tr("Greyed-out commands need a (larger) selection."));
             }
         });
     // click outside closes
@@ -453,7 +473,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
             (c.run)(app, ctx);
             return; // closed after running
         } else {
-            app.error(format!("\"{}\" needs a selection", c.name));
+            app.error(trf!("\"{}\" needs a selection", c.label()));
         }
     }
     if !close {

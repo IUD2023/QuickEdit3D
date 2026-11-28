@@ -15,8 +15,20 @@ pub enum Launch {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Slicer {
+    /// Identifier (kept in settings.slicer); shown via `label()`.
     pub name: String,
     pub launch: Launch,
+}
+
+impl Slicer {
+    /// The name to show: product names as they are, "Default app" translated.
+    pub fn label(&self) -> &str {
+        if self.launch == Launch::Default {
+            crate::i18n::tr(&self.name)
+        } else {
+            &self.name
+        }
+    }
 }
 
 /// (name, program file names on Windows, commands on Linux, Flatpak ids)
@@ -81,7 +93,7 @@ pub fn detect() -> Vec<Slicer> {
             }
         }
     }
-    add("Default app", Launch::Default);
+    add(crate::i18n::n_("Default app"), Launch::Default);
     out
 }
 
@@ -135,7 +147,7 @@ pub fn shell_open(target: &std::ffi::OsStr) -> std::io::Result<()> {
     if r as usize > 32 {
         Ok(())
     } else {
-        Err(std::io::Error::other(format!("Windows couldn't open it (code {})", r as usize)))
+        Err(std::io::Error::other(trf!("Windows couldn't open it (code {})", r as usize)))
     }
 }
 
