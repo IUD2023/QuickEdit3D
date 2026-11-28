@@ -1,0 +1,9 @@
+A new icon, and a cut plane laid on any face.
+
+### What's new
+- **Cut from a face (Edit ▸ Cut ▸ From a face):** click a face of a model and the cut plane lies on it; Position then moves it along the face's normal (it starts halfway through the selection; **On the face** puts it back). Works with pegs and dowels, the preview and Keep upper / lower like the other planes. Esc stops picking.
+- **New icon:** a vector logo, sharp at every size inside the program; the window, taskbar and Explorer icons are made from it. On Linux, `install.sh` also installs it as a scalable icon.
+
+### Download
+- **Windows:** `QuickEdit3D-windows-x64.zip` — unzip and run `quickedit3d.exe` (64-bit Windows 10/11).
+- **Linux:** `QuickEdit3D-linux-x64.tar.gz` — unpack and run `./quickedit3d`, or `./install.sh` to add it to your applications menu.

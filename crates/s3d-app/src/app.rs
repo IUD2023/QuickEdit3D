@@ -282,6 +282,11 @@ pub struct CutState {
     pub tilt: [f32; 2],
     pub keep: CutKeep,
     pub conn: s3d_core::connectors::ConnectorOptions,
+    /// A plane laid on a clicked face (point, outward normal; world) instead of axis and
+    /// tilt; `offset` then moves it along the normal from that point.
+    pub face: Option<(Vec3, Vec3)>,
+    /// The next click on a model sets `face`.
+    pub picking: bool,
 }
 
 impl CutState {
@@ -298,9 +303,48 @@ impl CutState {
 
     /// The plane through `centre` (moved to `offset` along the axis): (point, normal).
     pub fn plane(&self, centre: Vec3) -> (Vec3, Vec3) {
+        if let Some((p, n)) = self.face {
+            return (p + n * self.offset, n);
+        }
         let mut p = centre;
         p[self.axis] = self.offset;
         (p, self.rotation() * Vec3::AXES[self.axis])
+    }
+
+    /// Two directions in the plane (for drawing it).
+    pub fn across(&self) -> (Vec3, Vec3) {
+        if let Some((_, n)) = self.face {
+            let u = n.any_orthonormal_vector();
+            return (u, n.cross(u));
+        }
+        let (i, j) = self.tilt_axes();
+        let r = self.rotation();
+        (r * Vec3::AXES[i], r * Vec3::AXES[j])
+    }
+
+    /// The span of `offset` over which the plane crosses `b`.
+    pub fn range(&self, b: Aabb) -> (f32, f32) {
+        match self.face {
+            Some((p, n)) => (0..8).fold((f32::MAX, f32::MIN), |(lo, hi), k| {
+                let c = Vec3::new(
+                    if k & 1 == 0 { b.min.x } else { b.max.x },
+                    if k & 2 == 0 { b.min.y } else { b.max.y },
+                    if k & 4 == 0 { b.min.z } else { b.max.z },
+                );
+                let d = (c - p).dot(n);
+                (lo.min(d), hi.max(d))
+            }),
+            None => (b.min[self.axis], b.max[self.axis]),
+        }
+    }
+
+    /// Lay the plane on a clicked face, halfway through `b` along its normal.
+    pub fn set_face(&mut self, point: Vec3, normal: Vec3, b: Aabb) {
+        let Some(n) = normal.try_normalize() else { return };
+        self.face = Some((point, n));
+        self.picking = false;
+        let (lo, hi) = self.range(b);
+        self.offset = if lo <= hi { (lo + hi) * 0.5 } else { 0.0 };
     }
 }
 
@@ -718,7 +762,7 @@ impl App {
             last_tool: Tool::Select,
             panel_for_tool: false,
             measure: MeasureState { snap_vertices: true, target: 10.0, tube_d: 3.0, ..Default::default() },
-            cut: CutState { axis: 2, offset: 0.0, tilt: [0.0; 2], keep: CutKeep::Both, conn: Default::default() },
+            cut: CutState { axis: 2, offset: 0.0, tilt: [0.0; 2], keep: CutKeep::Both, conn: Default::default(), face: None, picking: false },
             mesh_tools: MeshTools::default(),
             array: ArrayParams {
                 count: [3, 1, 1],
@@ -2174,7 +2218,7 @@ mod tests {
 
     #[test]
     fn cut_plane_tilts_about_the_selection() {
-        let mut c = CutState { axis: 2, offset: 3.0, tilt: [0.0; 2], keep: CutKeep::Both, conn: Default::default() };
+        let mut c = CutState { axis: 2, offset: 3.0, tilt: [0.0; 2], keep: CutKeep::Both, conn: Default::default(), face: None, picking: false };
         let (p, n) = c.plane(Vec3::new(10.0, 20.0, 0.0));
         assert_eq!(n, Vec3::Z);
         assert_eq!(p, Vec3::new(10.0, 20.0, 3.0));
@@ -2187,5 +2231,42 @@ mod tests {
         c.tilt = [0.0, 45.0];
         let (_, n) = c.plane(Vec3::ZERO);
         assert!((n - Vec3::new(1.0, 1.0, 0.0).normalize()).length() < 1e-5, "{n}");
+    }
+}
+
+#[cfg(test)]
+mod cut_tests {
+    use super::*;
+
+    fn cut() -> CutState {
+        CutState { axis: 2, offset: 0.0, tilt: [0.0; 2], keep: CutKeep::Both, conn: Default::default(), face: None, picking: true }
+    }
+
+    #[test]
+    fn plane_from_a_face() {
+        let b = Aabb { min: Vec3::ZERO, max: Vec3::new(10.0, 20.0, 30.0) };
+        let mut c = cut();
+        // the top face of the box: the plane goes halfway down along its normal
+        c.set_face(Vec3::new(5.0, 5.0, 30.0), Vec3::new(0.0, 0.0, 2.0), b);
+        assert!(!c.picking);
+        assert_eq!(c.range(b), (-30.0, 0.0));
+        let (p, n) = c.plane(Vec3::ZERO);
+        assert!((p - Vec3::new(5.0, 5.0, 15.0)).length() < 1e-5 && (n - Vec3::Z).length() < 1e-6);
+        // the directions across are in the plane
+        let (u, v) = c.across();
+        assert!(u.dot(n).abs() < 1e-6 && v.dot(n).abs() < 1e-6 && u.dot(v).abs() < 1e-6);
+        // a slanted face
+        c.set_face(Vec3::new(10.0, 20.0, 30.0), Vec3::new(1.0, 1.0, 0.0), b);
+        let (lo, hi) = c.range(b);
+        assert!(hi.abs() < 1e-4 && (lo + 30.0 / 2f32.sqrt()).abs() < 1e-3);
+    }
+
+    #[test]
+    fn axis_plane_unchanged() {
+        let b = Aabb { min: Vec3::ZERO, max: Vec3::splat(10.0) };
+        let mut c = cut();
+        c.offset = 4.0;
+        assert_eq!(c.range(b), (0.0, 10.0));
+        assert_eq!(c.plane(Vec3::splat(5.0)), (Vec3::new(5.0, 5.0, 4.0), Vec3::Z));
     }
 }

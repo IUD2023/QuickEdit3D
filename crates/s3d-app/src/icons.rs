@@ -58,8 +58,7 @@ pub fn source(name: &str) -> ImageSource<'static> {
         "locate-fixed" => egui::include_image!("../icons/locate-fixed.svg"),
         "lock" => egui::include_image!("../icons/lock.svg"),
         "lock-open" => egui::include_image!("../icons/lock-open.svg"),
-        "logo" => egui::include_image!("../icons/logo.png"),
-        "logo-small" => egui::include_image!("../icons/logo-small.png"),
+        "logo" => egui::include_image!("../icons/logo.svg"),
         "magnet" => egui::include_image!("../icons/magnet.svg"),
         "maximize" => egui::include_image!("../icons/maximize.svg"),
         "menu" => egui::include_image!("../icons/menu.svg"),
@@ -111,12 +110,13 @@ pub fn image(name: &str, size: f32, tint: Color32) -> Image<'static> {
     Image::new(source(name)).fit_to_exact_size(Vec2::splat(size)).tint(tint)
 }
 
-/// The app logo in its own colours (a smaller copy for small sizes, so it stays sharp).
+/// The app logo in its own colours (vector, sharp at any size).
 pub fn logo(size: f32) -> Image<'static> {
-    Image::new(source(if size <= 32.0 { "logo-small" } else { "logo" })).fit_to_exact_size(Vec2::splat(size))
+    Image::new(source("logo")).fit_to_exact_size(Vec2::splat(size))
 }
 
-/// The logo as window icon pixels.
+/// The logo as window icon pixels. `logo.png` and `quickedit3d.ico` (the exe icon) are
+/// rendered from `logo.svg`: e.g. `magick -background none -density 384 logo.svg -resize 256x256 logo.png`.
 pub fn window_icon() -> Option<egui::IconData> {
     let img = image::load_from_memory(include_bytes!("../icons/logo.png")).ok()?.into_rgba8();
     let (width, height) = img.dimensions();

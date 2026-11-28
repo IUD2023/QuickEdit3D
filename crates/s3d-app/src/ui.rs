@@ -181,6 +181,8 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
         }
         if app.array_open {
             app.array_open = false;
+        } else if app.tool == Tool::Cut && app.cut.picking {
+            app.cut.picking = false;
         } else if app.tool != Tool::Select {
             app.tool = Tool::Select;
         } else if app.preview.is_some() {
@@ -1259,27 +1261,40 @@ fn cut_settings(app: &mut App, ui: &mut egui::Ui) {
     row(ui, |ui| {
         ui.label(tr("Plane"));
         for a in 0..3 {
-            let t = if app.cut.axis == a {
-                RichText::new(AXIS_NAMES[a]).strong().color(Color32::WHITE)
-            } else {
-                RichText::new(AXIS_NAMES[a]).color(AXIS_COLORS[a])
-            };
-            if ui.selectable_label(app.cut.axis == a, t).clicked() {
+            let on = app.cut.axis == a && app.cut.face.is_none() && !app.cut.picking;
+            let t = if on { RichText::new(AXIS_NAMES[a]).strong().color(Color32::WHITE) } else { RichText::new(AXIS_NAMES[a]).color(AXIS_COLORS[a]) };
+            if ui.selectable_label(on, t).clicked() {
                 app.cut.axis = a;
+                app.cut.face = None;
+                app.cut.picking = false;
                 app.cut.offset = b.center()[a];
             }
         }
+        if ui
+            .selectable_label(app.cut.picking || app.cut.face.is_some(), tr("From a face"))
+            .on_hover_text(tr("Click a face of a model: the plane lies on it, then move it with Position"))
+            .clicked()
+        {
+            app.cut.picking = true;
+        }
     });
-    let a = app.cut.axis;
+    if app.cut.picking {
+        ui.weak(tr("Click a face of a model to lay the plane on it."));
+    }
+    let (lo, hi) = app.cut.range(b);
     row(ui, |ui| {
         ui.label(tr("Position"));
         ui.spacing_mut().slider_width = 160.0;
-        ui.add(egui::Slider::new(&mut app.cut.offset, b.min[a]..=b.max[a]).show_value(false));
-        let field = egui::DragValue::new(&mut app.cut.offset).range(b.min[a]..=b.max[a]).speed(0.1).suffix(" mm").max_decimals(2);
+        ui.add(egui::Slider::new(&mut app.cut.offset, lo..=hi).show_value(false));
+        let field = egui::DragValue::new(&mut app.cut.offset).range(lo..=hi).speed(0.1).suffix(" mm").max_decimals(2);
         ui.add_sized([84.0, ui.spacing().interact_size.y], field);
+        if app.cut.face.is_some() && ui.small_button(tr("On the face")).on_hover_text(tr("Put the plane back on the clicked face")).clicked() {
+            app.cut.offset = 0.0;
+        }
     });
     // tip the plane about the other two axes (it turns about the middle of the selection)
     let (ti, tj) = app.cut.tilt_axes();
+    if app.cut.face.is_none() {
     row(ui, |ui| {
         ui.label(tr("Tilt"));
         for (k, ax) in [ti, tj].into_iter().enumerate() {
@@ -1291,6 +1306,7 @@ fn cut_settings(app: &mut App, ui: &mut egui::Ui) {
             app.cut.tilt = [0.0; 2];
         }
     });
+    }
     row(ui, |ui| {
         ui.label(tr("Keep"));
         ui.selectable_value(&mut app.cut.keep, CutKeep::Both, tr("Both"));
@@ -1350,8 +1366,10 @@ fn edge_controls(ui: &mut egui::Ui, edge: &mut s3d_core::primitives::Edge) {
 impl App {
     pub fn start_cut(&mut self) {
         self.tool = Tool::Cut;
+        self.cut.picking = false;
         if !self.selection.is_empty() {
-            self.cut.offset = self.selection_bounds().center()[self.cut.axis];
+            let (lo, hi) = self.cut.range(self.selection_bounds());
+            self.cut.offset = (lo + hi) * 0.5;
             self.preview = None;
             self.start_preview(PreviewKind::Cut);
         }

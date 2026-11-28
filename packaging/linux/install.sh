@@ -8,6 +8,7 @@ bin="${XDG_BIN_HOME:-$HOME/.local/bin}"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 apps="$data/applications"
 icons="$data/icons/hicolor/256x256/apps"
+scalable="$data/icons/hicolor/scalable/apps"
 
 if [ "$1" = "--uninstall" ]; then
     rm -f "$bin/quickedit3d" "$apps/quickedit3d.desktop" "$icons/quickedit3d.png" "$data/icons/hicolor/scalable/apps/quickedit3d.svg"
@@ -16,11 +17,10 @@ if [ "$1" = "--uninstall" ]; then
     exit 0
 fi
 
-mkdir -p "$bin" "$apps" "$icons"
+mkdir -p "$bin" "$apps" "$icons" "$scalable"
 install -m 755 "$here/quickedit3d" "$bin/quickedit3d"
 install -m 644 "$here/quickedit3d.png" "$icons/quickedit3d.png"
-# the icon of older versions
-rm -f "$data/icons/hicolor/scalable/apps/quickedit3d.svg"
+install -m 644 "$here/quickedit3d.svg" "$scalable/quickedit3d.svg"
 sed "s|^Exec=.*|Exec=\"$bin/quickedit3d\" %F|" "$here/quickedit3d.desktop" > "$apps/quickedit3d.desktop"
 chmod 644 "$apps/quickedit3d.desktop"
 update-desktop-database "$apps" 2>/dev/null || true

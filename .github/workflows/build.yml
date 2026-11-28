@@ -63,6 +63,7 @@ jobs:
           strip dist/QuickEdit3D/quickedit3d
           cp packaging/linux/install.sh packaging/linux/quickedit3d.desktop LICENSE dist/QuickEdit3D/
           cp crates/s3d-app/icons/logo.png dist/QuickEdit3D/quickedit3d.png
+          cp crates/s3d-app/icons/logo.svg dist/QuickEdit3D/quickedit3d.svg
           chmod +x dist/QuickEdit3D/quickedit3d dist/QuickEdit3D/install.sh
           tar -C dist -czf QuickEdit3D-linux-x64.tar.gz QuickEdit3D
       - uses: actions/upload-artifact@v7

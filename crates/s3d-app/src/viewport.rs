@@ -380,6 +380,12 @@ pub fn viewport(app: &mut App, ui: &mut egui::Ui) {
     } else if response.clicked() && !app.gizmo_used {
         if let Some((o, d)) = ray {
             match app.tool {
+                Tool::Cut if app.cut.picking => {
+                    if let Some(h) = pick(app, o, d, true) {
+                        let b = app.selection_bounds();
+                        app.cut.set_face(h.point, h.normal, b);
+                    }
+                }
                 Tool::Select | Tool::Cut => match pick(app, o, d, false) {
                     Some(h) => app.click_select(h.id, cmd, alt),
                     None if !cmd => app.selection.clear(),
@@ -1020,14 +1026,14 @@ fn build_frame(app: &App, view: &View, checked: &std::collections::HashMap<s3d_c
         let pad = b.size().max_element() * 0.15 + 5.0;
         let (i, j) = app.cut.tilt_axes();
         let (p, _) = app.cut_plane();
-        let rot = app.cut.rotation();
+        let (u, v) = app.cut.across();
         // a tipped plane gets a square big enough to cover the selection any way round
-        let half = if app.cut.tilt == [0.0; 2] {
+        let half = if app.cut.tilt == [0.0; 2] && app.cut.face.is_none() {
             Vec2::new(b.size()[i], b.size()[j]) * 0.5 + Vec2::splat(pad)
         } else {
             Vec2::splat(b.size().length() * 0.5 + pad)
         };
-        let corner = |si: f32, sj: f32| p + rot * (Vec3::AXES[i] * si * half.x + Vec3::AXES[j] * sj * half.y);
+        let corner = |si: f32, sj: f32| p + u * si * half.x + v * sj * half.y;
         let q = [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
         let fill = lin_rgba(1.0, 0.35, 0.2, 0.28);
         for k in [0, 1, 2, 0, 2, 3] {
@@ -1219,6 +1225,7 @@ fn overlays(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, view: &View) {
             crate::app::MeasureMode::Circle => tr("Hole / pin: click a round surface"),
         }),
         Tool::LayFlat => Some(tr("Lay flat: click the face that should touch the plate (Shift+click to lay more) · L or Esc to stop")),
+        Tool::Cut if app.cut.picking => Some(tr("Cut: click a face to lay the plane on it")),
         Tool::Cut => Some(tr("Cut: set the plane in the bar below, Enter to cut")),
         Tool::Text => Some(match app.settings.text.mode {
             TextMode::Object => tr("Text: click the plate or a face to place it · Shift+click to place more"),

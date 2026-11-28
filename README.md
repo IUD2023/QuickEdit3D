@@ -1,4 +1,4 @@
-<img src="crates/s3d-app/icons/logo.png" width="96" alt="QuickEdit3D logo">
+<img src="crates/s3d-app/icons/logo.svg" width="96" alt="QuickEdit3D logo">
 
 # QuickEdit3D
 
@@ -14,12 +14,12 @@ QuickEdit3D is a free remake of Microsoft 3D Builder, written in Rust. It keeps 
 
 Changes made in this fork since Simply3D 0.4.3 (details in [release-notes](release-notes) and the git history):
 
-- **New name and icon** (0.5.1): QuickEdit3D. Settings and language files from Simply3D are carried over on the first start, and Simply3D's 3MF projects open as before.
+- **New name and icon** (0.5.1, new vector icon in 0.5.2): QuickEdit3D. Settings and language files from Simply3D are carried over on the first start, and Simply3D's 3MF projects open as before.
 - **Copy, cut and paste** (0.5.1): Ctrl+C / Ctrl+X / Ctrl+V for objects, also into another project or a second window.
 - **Units on import** (0.5.1): STL, OBJ and PLY files don't store their unit; when a model looks too small or too big, the program asks whether it was in millimetres, centimetres, metres or inches.
 
 - **Languages.** The interface can be switched between English, **Czech** and **German** (Settings ▸ Language, or follow the system language). Translations are plain JSON files that can be edited outside the program, and new languages can be added by dropping a file into a folder; see [Translations](#translations).
-- **Tilted cut plane.** Cut with a plane can now tilt the plane by two angles, not only cut along X, Y or Z.
+- **Cut plane at any angle.** Cut with a plane can tilt the plane by two angles, or (0.5.2) lay it on a face you click and move it along that face's normal, not only cut along X, Y or Z.
 - **Safer saving.** Saves are written to a temporary file and then swapped in, so a crash or full disk can't leave a broken project. "Export selection" no longer takes over the project's file name. Edits made while a save runs aren't marked as saved. Saves can't be half-cancelled.
 - **Crash recovery and autosave.** Each running copy has its own recovery file, recovery can no longer attach the wrong content to your file, and the final state after a drag is autosaved.
 - **Background operations.** If you change, move, delete or undo the objects an operation works on while it is running, its result is discarded with a notice instead of overwriting your newer work.
@@ -97,7 +97,7 @@ Open models from the ☰ menu, drag files onto the window, or pass them on the c
 ### Combine and cut
 - **Merge, subtract and intersect** with a robust boolean engine that runs in the background.
 - **Holes:** turn any object into a hole that cuts live as you move it. Save it as a negative part for the slicer or as a finished cut.
-- **Cut with a plane**, with optional **pegs or dowels** so the halves fit back together.
+- **Cut with a plane** along X, Y or Z, tilted, or laid on a face you click, with optional **pegs or dowels** so the halves fit back together.
 - **Split to fit the printer:** a model too big for your printer is cut into pieces that fit (turned if that saves pieces), with pegs or dowels, and laid out ready to print.
 - **Combine** objects into one without a boolean, **separate** an object into its loose parts, or separate selected faces.
 
