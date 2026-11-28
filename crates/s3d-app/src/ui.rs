@@ -109,6 +109,21 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
     if sc(Modifiers::COMMAND, Key::D) {
         app.duplicate_selected();
     }
+    // Ctrl+C / X / V come as clipboard events, not keys (a paste only when the system
+    // clipboard holds text, which a copy here makes sure of)
+    let (copy, cut, paste) = ctx.input(|i| {
+        let has = |f: fn(&egui::Event) -> bool| i.events.iter().any(f);
+        (has(|e| matches!(e, egui::Event::Copy)), has(|e| matches!(e, egui::Event::Cut)), has(|e| matches!(e, egui::Event::Paste(_))))
+    });
+    if copy {
+        app.copy_command(ctx);
+    }
+    if cut {
+        app.cut_selected(ctx);
+    }
+    if paste {
+        app.paste(ctx);
+    }
     if sc(Modifiers::COMMAND, Key::N) {
         app.request_new_plate();
     }
@@ -1699,6 +1714,7 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
                     (false, "Shift+S / Shift+W", tr("Smooth shading / wireframe")),
                     (false, "Ctrl+Z / Ctrl+Y", tr("Undo / redo")),
                     (false, "Ctrl+D, Del", tr("Duplicate, delete")),
+                    (false, "Ctrl+C / Ctrl+X / Ctrl+V", tr("Copy / cut / paste objects (also into another project or a second window)")),
                     (false, "Ctrl+K / F3", tr("Command palette: search every action")),
                     (false, "? / F1", tr("This list")),
                     (false, "Ctrl+P", tr("Print: check the plate, open it in your slicer")),

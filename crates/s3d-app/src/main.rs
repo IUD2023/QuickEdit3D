@@ -6,6 +6,7 @@ mod app;
 mod arrange_tool;
 mod autosave;
 mod camera;
+mod clipboard;
 mod commands;
 mod context;
 mod core_texts;

@@ -80,6 +80,9 @@ pub fn all() -> Vec<Command> {
         cmd!(n_("Edit"), n_("Redo"), "Ctrl+Y", |a| a.history.can_redo(), |a, _| a.redo()),
         cmd!(n_("Edit"), n_("Select all"), "Ctrl+A", has_objects, |a, _| a.select_all()),
         cmd!(n_("Edit"), n_("Deselect"), "Esc", has_sel, |a, _| a.selection.clear()),
+        cmd!(n_("Edit"), n_("Copy"), "Ctrl+C", has_sel, |a, c| a.copy_command(c)),
+        cmd!(n_("Edit"), n_("clipboard|Cut"), "Ctrl+X", has_sel, |a, c| a.cut_selected(c)),
+        cmd!(n_("Edit"), n_("Paste"), "Ctrl+V", |_| crate::clipboard::has_content(), |a, c| a.paste(c)),
         cmd!(n_("Edit"), n_("Duplicate"), "Ctrl+D", has_sel, |a, _| a.duplicate_selected()),
         cmd!(n_("Edit"), n_("Delete"), "Del", has_sel, |a, _| a.delete_selected()),
         // transform

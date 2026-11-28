@@ -514,6 +514,10 @@ pub enum JobOutput {
         path: PathBuf,
         slicer: Option<crate::slicers::Slicer>,
     },
+    /// Objects read from the clipboard file (see `clipboard.rs`).
+    Pasted {
+        objects: Vec<IoObject>,
+    },
     Error(String),
 }
 
@@ -1031,6 +1035,7 @@ impl App {
                 },
                 None => self.info(trf!("Exported {}", path.display())),
             },
+            JobOutput::Pasted { objects } => self.finish_paste(objects),
             JobOutput::Error(e) => {
                 self.close_after_save = false;
                 self.new_after_save = false;

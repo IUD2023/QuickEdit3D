@@ -34,6 +34,15 @@ pub fn object_menu(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     ui.label(RichText::new(title).strong());
     ui.separator();
 
+    if item(ui, true, tr("Copy"), "Ctrl+C") {
+        app.copy_command(ctx);
+    }
+    if item(ui, true, tr("clipboard|Cut"), "Ctrl+X") {
+        app.cut_selected(ctx);
+    }
+    if item(ui, crate::clipboard::has_content(), tr("Paste"), "Ctrl+V") {
+        app.paste(ctx);
+    }
     if item(ui, true, tr("Duplicate"), "Ctrl+D") {
         app.duplicate_selected();
     }
@@ -193,6 +202,10 @@ fn scene_menu(app: &mut App, ui: &mut egui::Ui) {
     }
     if item(ui, app.any_hidden(), tr("Show all"), "Shift+H") {
         app.show_all();
+    }
+    if item(ui, crate::clipboard::has_content(), tr("Paste"), "Ctrl+V") {
+        let ctx = ui.ctx().clone();
+        app.paste(&ctx);
     }
     ui.separator();
     ui.menu_button(tr("Add shape"), |ui| {
