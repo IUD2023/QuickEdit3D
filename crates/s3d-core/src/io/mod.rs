@@ -140,11 +140,84 @@ pub fn load_bytes(bytes: &[u8], fmt: Format, name: &str) -> Result<Vec<IoObject>
         Format::Ply => vec![IoObject::new(name, ply::read(bytes)?, None)],
         Format::ThreeMf => threemf::read(bytes)?,
     };
-    let objs: Vec<_> = objs.into_iter().filter(|o| !o.mesh.is_empty()).collect();
+    let objs: Vec<_> = objs.into_iter().map(drop_non_finite).filter(|o| !o.mesh.is_empty()).collect();
     if objs.is_empty() {
-        return Err(Error::Parse("file contains no triangles".into()));
+        return Err(Error::Parse("file contains no (finite) triangles".into()));
     }
     Ok(objs)
+}
+
+/// Drop triangles touching inf/NaN vertices (they break every later operation), and the
+/// whole mesh when its placement isn't finite.
+fn drop_non_finite(mut o: IoObject) -> IoObject {
+    if o.transform.is_some_and(|t| !t.is_finite()) {
+        o.mesh = Mesh::default();
+        return o;
+    }
+    let m = &mut o.mesh;
+    if m.positions.iter().all(|p| p.is_finite()) {
+        return o;
+    }
+    retain_tris(m, |pos, _, t| t.iter().all(|&i| pos.get(i as usize).is_some_and(|p| p.is_finite())));
+    m.compact();
+    o
+}
+
+/// Keep the triangles `keep(positions, index, triangle)` accepts, with their paint.
+pub(crate) fn retain_tris(m: &mut Mesh, keep: impl Fn(&[glam::Vec3], usize, [u32; 3]) -> bool) {
+    let painted = m.paint.len() == m.triangles.len();
+    let mut k = 0;
+    for i in 0..m.triangles.len() {
+        if keep(&m.positions, i, m.triangles[i]) {
+            m.triangles[k] = m.triangles[i];
+            if painted {
+                m.paint[k] = m.paint[i];
+            }
+            k += 1;
+        }
+    }
+    m.triangles.truncate(k);
+    if painted {
+        m.paint.truncate(k);
+    }
+}
+
+/// Triangulate polygon `idx` (indices into `positions`) into `out`. Convex polygons are
+/// fanned; concave ones are ear-clipped in their plane (Newell normal).
+pub(crate) fn triangulate_polygon(positions: &[glam::Vec3], idx: &[u32], out: &mut Vec<[u32; 3]>) {
+    let n = idx.len();
+    let fan = |out: &mut Vec<[u32; 3]>| {
+        for k in 1..n.saturating_sub(1) {
+            out.push([idx[0], idx[k], idx[k + 1]]);
+        }
+    };
+    let pts: Option<Vec<glam::Vec3>> = idx.iter().map(|&i| positions.get(i as usize).copied()).collect();
+    let Some(pts) = pts.filter(|_| n > 3) else { return fan(out) };
+    let normal = (0..n).fold(glam::Vec3::ZERO, |a, k| {
+        let (p, q) = (pts[k], pts[(k + 1) % n]);
+        a + glam::Vec3::new((p.y - q.y) * (p.z + q.z), (p.z - q.z) * (p.x + q.x), (p.x - q.x) * (p.y + q.y))
+    });
+    let convex = (0..n).all(|k| {
+        let (a, b, c) = (pts[k], pts[(k + 1) % n], pts[(k + 2) % n]);
+        (b - a).cross(c - b).dot(normal) >= 0.0
+    });
+    if convex || !normal.is_finite() || normal.length_squared() == 0.0 {
+        return fan(out);
+    }
+    let normal = normal.normalize();
+    let (u, v) = normal.any_orthonormal_pair();
+    let flat: Vec<f64> = pts.iter().flat_map(|p| [p.dot(u) as f64, p.dot(v) as f64]).collect();
+    match earcutr::earcut(&flat, &[], 2) {
+        Ok(t) if t.len() == 3 * (n - 2) => {
+            for &tri in t.as_chunks::<3>().0 {
+                // earcut picks its own winding: match the polygon's
+                let w = (pts[tri[1]] - pts[tri[0]]).cross(pts[tri[2]] - pts[tri[0]]).dot(normal);
+                let tri = if w < 0.0 { [tri[0], tri[2], tri[1]] } else { tri };
+                out.push(tri.map(|k| idx[k]));
+            }
+        }
+        _ => fan(out),
+    }
 }
 
 pub fn save(path: &Path, objects: &[IoObject]) -> Result<()> {
@@ -154,8 +227,26 @@ pub fn save(path: &Path, objects: &[IoObject]) -> Result<()> {
 pub fn save_with(path: &Path, objects: &[IoObject], opts: SaveOptions) -> Result<()> {
     let fmt = Format::from_path(path).ok_or_else(|| Error::Unsupported(path.display().to_string()))?;
     let bytes = save_bytes_with(objects, fmt, path, opts)?;
-    std::fs::write(path, bytes)?;
-    Ok(())
+    write_atomic(path, &bytes)
+}
+
+/// Write to a temporary file next to `path`, then rename it over `path`, so a crash
+/// mid-write never leaves a truncated file.
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
+    let res = (|| {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        drop(f);
+        std::fs::rename(&tmp, path)
+    })();
+    if res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    Ok(res?)
 }
 
 /// Encode. For OBJ a companion `.mtl` is written next to `path` when colours exist.
@@ -247,6 +338,55 @@ mod tests {
                 assert_eq!(back[0].name, "Cube & <friends>", "{fmt:?}");
                 assert_eq!(back[1].color, Some([0, 128, 255, 255]), "{fmt:?}");
             }
+        }
+    }
+
+    #[test]
+    fn atomic_save_replaces_and_leaves_no_temp() {
+        let dir = std::env::temp_dir().join(format!("s3d_atomic_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("a.stl");
+        std::fs::write(&p, b"old").unwrap();
+        save(&p, &objs()).unwrap();
+        let tris: usize = objs().iter().map(|o| o.mesh.triangles.len()).sum();
+        assert_eq!(load(&p).unwrap()[0].mesh.triangles.len(), tris);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        // a failed rename (target is a non-empty directory) cleans its temp file up
+        let d = dir.join("sub.stl");
+        std::fs::create_dir_all(d.join("x")).unwrap();
+        assert!(save(&d, &objs()).is_err());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn non_finite_vertices_are_dropped() {
+        let mut m = cuboid(Vec3::splat(2.0));
+        m.positions.push(Vec3::new(f32::NAN, 0.0, 0.0));
+        m.positions.push(Vec3::new(f32::INFINITY, 0.0, 0.0));
+        let n = m.positions.len() as u32;
+        m.triangles.push([0, n - 2, n - 1]);
+        let back = load_bytes(&stl::write_binary(&m, "x"), Format::Stl, "x").unwrap();
+        assert_eq!(back[0].mesh.triangles.len(), 12);
+        assert!(back[0].mesh.positions.iter().all(|p| p.is_finite()));
+        let bad = Mesh::new(vec![Vec3::NAN, Vec3::X, Vec3::Y], vec![[0, 1, 2]]);
+        assert!(load_bytes(&stl::write_binary(&bad, "x"), Format::Stl, "x").is_err());
+    }
+
+    #[test]
+    fn concave_polygon_is_ear_clipped() {
+        // an L shape: fanning from some vertices would put a triangle outside it
+        let p: Vec<Vec3> =
+            [[0., 0.], [2., 0.], [2., 1.], [1., 1.], [1., 2.], [0., 2.]].iter().map(|c| Vec3::new(c[0], c[1], 0.0)).collect();
+        for start in 0..6 {
+            let idx: Vec<u32> = (0..6).map(|k| ((k + start) % 6) as u32).collect();
+            let mut t = vec![];
+            triangulate_polygon(&p, &idx, &mut t);
+            assert_eq!(t.len(), 4);
+            let m = Mesh::new(p.clone(), t);
+            assert!((m.surface_area() - 3.0).abs() < 1e-5, "start {start}: {}", m.surface_area());
+            assert!((0..4).all(|i| m.face_normal(i).z > 0.99), "winding kept");
         }
     }
 }

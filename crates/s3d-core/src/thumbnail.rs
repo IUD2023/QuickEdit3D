@@ -9,6 +9,9 @@ use image::{imageops, Rgba, RgbaImage};
 /// Render the solids (holes left out) from the front-left, above, on a transparent
 /// background. `size` is the width and height in pixels.
 pub fn render(objects: &[IoObject], size: u32) -> RgbaImage {
+    if size == 0 {
+        return RgbaImage::new(0, 0);
+    }
     let ss = 2; // supersampling
     let n = size * ss;
     let meshes: Vec<(Mesh, [u8; 4])> = objects
@@ -118,5 +121,6 @@ mod tests {
         assert_eq!(c[3], 255);
         assert!(c[0] > c[1] && c[0] > c[2], "red box: {c:?}");
         assert!(!png(&[], 64).is_empty());
+        assert_eq!(render(&[IoObject::new("box", cuboid(Vec3::ONE), None)], 0).dimensions(), (0, 0));
     }
 }

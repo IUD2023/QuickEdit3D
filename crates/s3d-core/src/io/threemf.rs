@@ -31,9 +31,13 @@ struct ModelFile {
     meta: HashMap<String, String>,
 }
 
+/// Package part name as a lookup key (OPC part names are case-insensitive).
 fn norm_path(p: &str) -> String {
-    p.trim_start_matches('/').to_string()
+    p.replace('\\', "/").trim_start_matches('/').to_lowercase()
 }
+
+/// Most triangles a 3MF may expand to (components can repeat objects many times).
+const MAX_TRIANGLES: usize = 50_000_000;
 
 fn attrs(e: &BytesStart) -> HashMap<String, String> {
     e.attributes()
@@ -253,14 +257,56 @@ fn parse_filaments(json: &str) -> Vec<[u8; 4]> {
     rest[a + 1..b].split(',').filter_map(|v| parse_hex_color(v.trim().trim_matches('"'))).collect()
 }
 
-/// Extruder numbers from `model_settings.config`: (per object id, per part id).
-fn parse_extruders(xml: &str) -> (HashMap<u32, u32>, HashMap<u32, u32>) {
-    let (mut objs, mut parts) = (HashMap::new(), HashMap::new());
+/// What a slicer part / volume is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Kind {
+    Solid,
+    /// Cuts the other parts (a hole).
+    Negative,
+    /// Modifiers, support blockers / enforcers: settings volumes, never printed.
+    Other,
+}
+
+fn kind(s: &str) -> Kind {
+    match s {
+        // Bambu Studio / OrcaSlicer subtypes, PrusaSlicer volume types
+        "negative_part" | "NegativeVolume" => Kind::Negative,
+        "modifier_part" | "support_blocker" | "support_enforcer" | "ParameterModifier" | "SupportBlocker" | "SupportEnforcer" => {
+            Kind::Other
+        }
+        _ => Kind::Solid,
+    }
+}
+
+/// A PrusaSlicer volume: a triangle range of its object's mesh.
+struct Volume {
+    first: usize,
+    last: usize,
+    kind: Kind,
+    name: Option<String>,
+}
+
+/// From the slicers' `model_settings.config` (Bambu / Orca) and `Slic3r_PE_model.config`
+/// (PrusaSlicer).
+#[derive(Default)]
+struct Settings {
+    /// Extruder numbers per object id and per part id.
+    obj_ext: HashMap<u32, u32>,
+    part_ext: HashMap<u32, u32>,
+    /// Part types per part (component object) id.
+    part_kind: HashMap<u32, Kind>,
+    /// Volumes per object id.
+    volumes: HashMap<u32, Vec<Volume>>,
+}
+
+fn parse_settings(xml: &str, s: &mut Settings) {
     let mut r = Reader::from_str(xml);
     let mut cur: Option<(bool, u32)> = None; // (is part, id)
     let mut obj: Option<u32> = None;
+    let mut vol: Option<Volume> = None;
     loop {
-        match r.read_event() {
+        let ev = r.read_event();
+        match ev {
             Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e)) => {
                 let a = attrs(e);
                 let id = a.get("id").and_then(|v| v.parse().ok());
@@ -269,21 +315,44 @@ fn parse_extruders(xml: &str) -> (HashMap<u32, u32>, HashMap<u32, u32>) {
                         obj = id;
                         cur = id.map(|i| (false, i));
                     }
-                    "part" | "volume" => cur = id.map(|i| (true, i)),
-                    "metadata" if a.get("key").map(|k| k.as_str()) == Some("extruder") => {
-                        if let (Some((part, i)), Some(v)) = (cur, a.get("value").and_then(|v| v.parse().ok())) {
+                    "part" | "volume" => {
+                        cur = id.map(|i| (true, i));
+                        if let (Some(i), Some(t)) = (id, a.get("subtype")) {
+                            s.part_kind.insert(i, kind(t));
+                        }
+                        let n = |k: &str| a.get(k).and_then(|v| v.parse::<usize>().ok());
+                        if let (Some(first), Some(last)) = (n("firstid"), n("lastid")) {
+                            vol = Some(Volume { first, last, kind: Kind::Solid, name: None });
+                        }
+                    }
+                    "metadata" => {
+                        let (key, value) = (a.get("key").map(|k| k.as_str()), a.get("value"));
+                        if let (Some("extruder"), Some((part, i)), Some(v)) = (key, cur, value.and_then(|v| v.parse().ok())) {
                             if part {
-                                parts.insert(i, v)
+                                s.part_ext.insert(i, v)
                             } else {
-                                objs.insert(i, v)
+                                s.obj_ext.insert(i, v)
                             };
+                        }
+                        if let (Some(v), Some(value)) = (&mut vol, value) {
+                            match key {
+                                Some("volume_type") => v.kind = kind(value),
+                                Some("modifier") if value == "1" && v.kind == Kind::Solid => v.kind = Kind::Other,
+                                Some("name") => v.name = Some(value.clone()),
+                                _ => {}
+                            }
                         }
                     }
                     _ => {}
                 }
             }
             Ok(Event::End(ref e)) => match e.local_name().as_ref() {
-                "part" | "volume" => cur = obj.map(|i| (false, i)),
+                "part" | "volume" => {
+                    cur = obj.map(|i| (false, i));
+                    if let (Some(v), Some(o)) = (vol.take(), obj) {
+                        s.volumes.entry(o).or_default().push(v);
+                    }
+                }
                 "object" => {
                     obj = None;
                     cur = None;
@@ -294,14 +363,54 @@ fn parse_extruders(xml: &str) -> (HashMap<u32, u32>, HashMap<u32, u32>) {
             _ => {}
         }
     }
-    (objs, parts)
 }
 
 struct Package {
     files: HashMap<String, ModelFile>,
+    /// Triangles of the build items so far (see [`MAX_TRIANGLES`]).
+    tris: usize,
+    /// Expanded triangle count per object.
+    counted: HashMap<(String, u32), usize>,
 }
 
 impl Package {
+    /// From file `child`'s units to file `parent`'s.
+    fn rescale(&self, parent: &str, child: &str) -> Mat4 {
+        let s = |p: &str| self.files.get(p).map_or(1.0, |f| f.unit_scale);
+        Mat4::from_scale(Vec3::splat(s(child) / s(parent)))
+    }
+
+    /// Count a build item's triangles, all components expanded, against the limit (before
+    /// expanding anything: repeated components can multiply without bound).
+    fn reserve(&mut self, path: &str, id: u32) -> Result<()> {
+        self.tris = self.tris.saturating_add(self.count(path, id, &mut vec![])?);
+        if self.tris > MAX_TRIANGLES {
+            return Err(Error::Parse(format!("3MF: the model expands to over {MAX_TRIANGLES} triangles")));
+        }
+        Ok(())
+    }
+
+    fn count(&mut self, path: &str, id: u32, stack: &mut Vec<(String, u32)>) -> Result<usize> {
+        let key = (path.to_string(), id);
+        if let Some(n) = self.counted.get(&key) {
+            return Ok(*n);
+        }
+        if stack.contains(&key) {
+            return Err(Error::Parse(format!("3MF: object {id} contains itself")));
+        }
+        let Some(o) = self.files.get(path).and_then(|f| f.objects.get(&id)) else { return Ok(0) };
+        let mut n = o.mesh.as_ref().map_or(0, |m| m.triangles.len());
+        let comps: Vec<(String, u32)> = o.components.iter().map(|(p, c, _)| (p.clone().unwrap_or_else(|| path.to_string()), *c)).collect();
+        stack.push(key.clone());
+        for (p, c) in comps {
+            n = n.saturating_add(self.count(&p, c, stack)?);
+        }
+        stack.pop();
+        self.counted.insert(key, n);
+        Ok(n)
+    }
+
+    /// `xf`: from `path`'s coordinates to world millimetres.
     fn flatten(&self, path: &str, id: u32, xf: Mat4, depth: u32, out: &mut Mesh, color: &mut Option<[u8; 4]>) {
         if depth > 16 {
             return;
@@ -313,32 +422,69 @@ impl Package {
                 *color = mf.colors.get(&g).and_then(|c| c.get(i as usize)).copied();
             }
         }
-        let xf_units = xf * Mat4::from_scale(Vec3::splat(mf.unit_scale));
         if let Some(m) = &o.mesh {
-            let n = m.positions.len() as u32;
-            let mut part = m.clone();
-            part.triangles.retain(|t| t.iter().all(|&i| i < n));
-            part.transform(&xf_units);
+            let mut part = mesh_of(m);
+            part.transform(&xf);
             out.append(&part);
         }
         for (p, cid, cxf) in &o.components {
             let p = p.as_deref().unwrap_or(path);
-            self.flatten(p, *cid, xf * *cxf, depth + 1, out, color);
+            self.flatten(p, *cid, xf * *cxf * self.rescale(path, p), depth + 1, out, color);
         }
     }
 }
 
+/// A copy of an object's mesh without out-of-range triangles.
+fn mesh_of(m: &Mesh) -> Mesh {
+    let mut m = m.clone();
+    super::retain_tris(&mut m, |pos, _, t| t.iter().all(|&i| (i as usize) < pos.len()));
+    m
+}
+
+/// Largest uncompressed entry read from a 3MF (zip bombs): generous, and relative to
+/// the archive size.
+fn entry_limit(archive_len: usize) -> u64 {
+    (archive_len as u64).saturating_mul(250).clamp(256 << 20, 2 << 30)
+}
+
+/// Read at most `limit` bytes; more is an error. A broken stream reads as missing.
+fn read_capped(f: impl Read, limit: u64, name: &str) -> Result<Option<Vec<u8>>> {
+    let mut v = Vec::new();
+    if f.take(limit + 1).read_to_end(&mut v).is_err() {
+        return Ok(None);
+    }
+    if v.len() as u64 > limit {
+        return Err(Error::Parse(format!("3MF: {name} is over {} MB uncompressed", limit >> 20)));
+    }
+    Ok(Some(v))
+}
+
+/// A group name not used yet.
+fn unique_group(used: &mut Vec<String>, name: &str) -> String {
+    let mut g = name.to_string();
+    let mut k = 2;
+    while used.contains(&g) {
+        g = format!("{name} ({k})");
+        k += 1;
+    }
+    used.push(g.clone());
+    g
+}
+
 pub fn read(bytes: &[u8]) -> Result<Vec<IoObject>> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes))?;
-    let read_entry = |zip: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str| -> Option<Vec<u8>> {
-        let mut f = zip.by_name(name).ok()?;
-        let mut v = Vec::new();
-        f.read_to_end(&mut v).ok()?;
-        Some(v)
+    let limit = entry_limit(bytes.len());
+    // part names are case-insensitive: lookup key -> entry name
+    let entries: HashMap<String, String> = zip.file_names().flatten().map(|n| (norm_path(&n), n.into_owned())).collect();
+    let mut read_entry = |name: &str| -> Result<Option<Vec<u8>>> {
+        match entries.get(&norm_path(name)).and_then(|n| zip.by_name(n).ok()) {
+            Some(f) => read_capped(f, limit, name),
+            None => Ok(None),
+        }
     };
     // main model from relationships
-    let mut main = "3D/3dmodel.model".to_string();
-    if let Some(rels) = read_entry(&mut zip, "_rels/.rels") {
+    let mut main = norm_path("3D/3dmodel.model");
+    if let Some(rels) = read_entry("_rels/.rels")? {
         let s = String::from_utf8_lossy(&rels);
         let mut r = Reader::from_str(&s);
         while let Ok(ev) = r.read_event() {
@@ -357,32 +503,48 @@ pub fn read(bytes: &[u8]) -> Result<Vec<IoObject>> {
         }
     }
     let filaments =
-        read_entry(&mut zip, "Metadata/project_settings.config").map(|b| parse_filaments(&String::from_utf8_lossy(&b))).unwrap_or_default();
-    let (obj_ext, part_ext) =
-        read_entry(&mut zip, "Metadata/model_settings.config").map(|b| parse_extruders(&String::from_utf8_lossy(&b))).unwrap_or_default();
+        read_entry("Metadata/project_settings.config")?.map(|b| parse_filaments(&String::from_utf8_lossy(&b))).unwrap_or_default();
+    let mut settings = Settings::default();
+    for f in ["Metadata/model_settings.config", "Metadata/Slic3r_PE_model.config"] {
+        if let Some(b) = read_entry(f)? {
+            parse_settings(&String::from_utf8_lossy(&b), &mut settings);
+        }
+    }
+    // our own editable copy (holes kept) wins over the slicer-facing model; it describes
+    // itself, so the slicer settings' part types don't apply to it
+    let from_copy = entries.contains_key(&norm_path(PROJECT_COPY));
+    if from_copy {
+        main = norm_path(PROJECT_COPY);
+        settings.part_kind.clear();
+        settings.volumes.clear();
+    }
     // the slicer's filament colour for an object / part, when the file says which
     let ext_color = |part: Option<u32>, obj: u32| -> Option<[u8; 4]> {
         if filaments.is_empty() {
             return None;
         }
-        let k = part.and_then(|p| part_ext.get(&p)).or_else(|| obj_ext.get(&obj))?;
+        let k = part.and_then(|p| settings.part_ext.get(&p)).or_else(|| settings.obj_ext.get(&obj))?;
         Some(filament(&filaments, *k))
     };
-    let names: Vec<String> =
-        zip.file_names().flatten().map(|c| c.into_owned()).filter(|n| n.to_ascii_lowercase().ends_with(".model")).collect();
+    // the root model and the model files it refers to; stray entries are ignored
     let mut files = HashMap::new();
-    for n in names {
-        if let Some(b) = read_entry(&mut zip, &n) {
-            files.insert(norm_path(&n), parse_model(&b, &filaments)?);
+    let mut todo = vec![main.clone()];
+    while let Some(p) = todo.pop() {
+        if files.contains_key(&p) {
+            continue;
         }
+        let Some(b) = read_entry(&p)? else { continue };
+        let mf = parse_model(&b, &filaments)?;
+        let refs = mf.build.iter().chain(mf.objects.values().flat_map(|o| &o.components));
+        todo.extend(refs.filter_map(|(cp, _, _)| cp.clone()).filter(|cp| !files.contains_key(cp)));
+        files.insert(p, mf);
     }
-    // our own editable copy (holes kept) wins over the slicer-facing model
-    if let Some(b) = read_entry(&mut zip, PROJECT_COPY) {
-        files.insert(PROJECT_COPY.to_string(), parse_model(&b, &filaments)?);
-        main = PROJECT_COPY.to_string();
+    let mut pkg = Package { files, tris: 0, counted: HashMap::new() };
+    let build = pkg.files.get(&main).ok_or_else(|| Error::Parse(format!("3MF: missing {main}")))?.build.clone();
+    for (path, oid, _) in &build {
+        pkg.reserve(path.as_deref().unwrap_or(&main), *oid)?;
     }
-    let pkg = Package { files };
-    let mf = pkg.files.get(&main).ok_or_else(|| Error::Parse(format!("3MF: missing {main}")))?;
+    let mf = &pkg.files[&main];
     let ours = mf.meta.get("Application").is_some_and(|a| a.starts_with("Builder3D") || a.starts_with("Simply3D"));
     let mut out = Vec::new();
     let mut used_groups: Vec<String> = vec![];
@@ -391,18 +553,18 @@ pub fn read(bytes: &[u8]) -> Result<Vec<IoObject>> {
         let file = pkg.files.get(&path);
         let obj = file.and_then(|f| f.objects.get(oid));
         let name = obj.and_then(|o| o.name.clone()).unwrap_or_else(|| format!("Object {}", i + 1));
+        // the file's units apply to the placements too
+        let units = Mat4::from_scale(Vec3::splat(file.map_or(1.0, |f| f.unit_scale)));
         // an object made of several parts (our groups, multi-part objects from slicers)
         // comes in as a group of separate objects
         if let (Some(f), Some(o)) = (file, obj) {
             if o.mesh.is_none() && o.components.len() >= 2 {
-                let mut gname = name.clone();
-                let mut k = 2;
-                while used_groups.contains(&gname) {
-                    gname = format!("{name} ({k})");
-                    k += 1;
-                }
-                used_groups.push(gname.clone());
+                let gname = unique_group(&mut used_groups, &name);
                 for (pi, (cpath, cid, cxf)) in o.components.iter().enumerate() {
+                    let kind = settings.part_kind.get(cid).copied().unwrap_or(Kind::Solid);
+                    if kind == Kind::Other {
+                        continue;
+                    }
                     let cpath = cpath.clone().unwrap_or_else(|| path.clone());
                     let cfile = pkg.files.get(&cpath);
                     let cobj = cfile.and_then(|cf| cf.objects.get(cid));
@@ -412,27 +574,23 @@ pub fn read(bytes: &[u8]) -> Result<Vec<IoObject>> {
                         group: Some(gname.clone()),
                         hidden: cmeta("hidden").is_some_and(|v| v == "1"),
                         locked: cmeta("locked").is_some_and(|v| v == "1"),
-                        hole: cmeta("hole").is_some_and(|v| v == "1"),
+                        hole: kind == Kind::Negative || cmeta("hole").is_some_and(|v| v == "1"),
                         params: cmeta("params").filter(|_| ours),
                         keep_position: ours,
                         ..Default::default()
                     };
-                    let placement = *xf * Mat4::from_scale(Vec3::splat(f.unit_scale)) * *cxf;
+                    let placement = units * *xf * *cxf * pkg.rescale(&path, &cpath);
                     match (cfile, cobj) {
                         (Some(cf), Some(c)) if c.components.is_empty() && c.mesh.is_some() => {
-                            let mut m = c.mesh.clone().unwrap();
-                            let n = m.positions.len() as u32;
-                            m.triangles.retain(|t| t.iter().all(|&i| i < n));
                             if let Some((g, gi)) = c.prop {
                                 part.color = cf.colors.get(&g).and_then(|cl| cl.get(gi as usize)).copied();
                             }
-                            part.mesh = m;
-                            let placement = placement * Mat4::from_scale(Vec3::splat(cf.unit_scale / f.unit_scale));
+                            part.mesh = mesh_of(c.mesh.as_ref().unwrap());
                             part.transform = (!placement.abs_diff_eq(Mat4::IDENTITY, 1e-7)).then_some(placement);
                         }
                         _ => {
                             let mut color = None;
-                            pkg.flatten(&cpath, *cid, *xf * *cxf, 0, &mut part.mesh, &mut color);
+                            pkg.flatten(&cpath, *cid, placement, 0, &mut part.mesh, &mut color);
                             part.color = color;
                         }
                     }
@@ -462,26 +620,42 @@ pub fn read(bytes: &[u8]) -> Result<Vec<IoObject>> {
             keep_position: ours,
             ..Default::default()
         };
+        let mut holes = vec![];
+        let placement = units * *xf;
         match (file, obj) {
             // a plain mesh object: keep it local and remember the placement (keeps rotations)
             (Some(f), Some(o)) if o.components.is_empty() && o.mesh.is_some() => {
-                let mut m = o.mesh.clone().unwrap();
-                let n = m.positions.len() as u32;
-                m.triangles.retain(|t| t.iter().all(|&i| i < n));
+                let mut m = mesh_of(o.mesh.as_ref().unwrap());
                 if let Some((g, pi)) = o.prop {
                     io.color = f.colors.get(&g).and_then(|c| c.get(pi as usize)).copied();
                 }
-                let placement = *xf * Mat4::from_scale(Vec3::splat(f.unit_scale));
-                if placement.abs_diff_eq(Mat4::IDENTITY, 1e-7) {
-                    io.mesh = m;
-                } else {
-                    io.mesh = m;
-                    io.transform = Some(placement);
+                let transform = (!placement.abs_diff_eq(Mat4::IDENTITY, 1e-7)).then_some(placement);
+                // PrusaSlicer keeps all volumes in one mesh: negative volumes become holes,
+                // modifiers and support blockers / enforcers are dropped
+                let vols = settings.volumes.get(oid).filter(|v| v.iter().any(|v| v.kind != Kind::Solid));
+                if let Some(vols) = vols {
+                    let kind_of = |t: usize| vols.iter().find(|v| (v.first..=v.last).contains(&t)).map_or(Kind::Solid, |v| v.kind);
+                    for v in vols.iter().filter(|v| v.kind == Kind::Negative) {
+                        let mut h = m.clone();
+                        super::retain_tris(&mut h, |_, t, _| (v.first..=v.last).contains(&t));
+                        h.compact();
+                        let hname = v.name.clone().unwrap_or_else(|| format!("{} hole", io.name));
+                        holes.push(IoObject { mesh: h, transform, hole: true, ..IoObject::new(hname, Mesh::default(), None) });
+                    }
+                    super::retain_tris(&mut m, |_, t, _| kind_of(t) == Kind::Solid);
+                    m.compact();
+                    if !holes.is_empty() && io.group.is_none() {
+                        let g = unique_group(&mut used_groups, &io.name);
+                        io.group = Some(g.clone());
+                        holes.iter_mut().for_each(|h| h.group = Some(g.clone()));
+                    }
                 }
+                io.mesh = m;
+                io.transform = transform;
             }
             _ => {
                 let mut color = None;
-                pkg.flatten(&path, *oid, *xf, 0, &mut io.mesh, &mut color);
+                pkg.flatten(&path, *oid, placement, 0, &mut io.mesh, &mut color);
                 io.color = color;
             }
         }
@@ -490,6 +664,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<IoObject>> {
             io.color = Some(c);
         }
         out.push(io);
+        out.extend(holes);
     }
     Ok(out)
 }
@@ -777,7 +952,12 @@ mod tests {
         use crate::primitives::Primitive;
         let mut f = crate::threads::Fastener::jar_lid();
         f.thread.left_hand = true;
-        let prims = [Primitive::Fastener(f), Primitive::default_for("Gear"), Primitive::default_for("Brick (DUPLO-compatible)"), Primitive::default_for("Cube")];
+        let prims = [
+            Primitive::Fastener(f),
+            Primitive::default_for("Gear"),
+            Primitive::default_for("Brick (DUPLO-compatible)"),
+            Primitive::default_for("Cube"),
+        ];
         let objs: Vec<IoObject> = prims
             .iter()
             .enumerate()
@@ -987,5 +1167,160 @@ mod tests {
         assert_eq!(o.color, Some([0x00, 0xAE, 0x42, 255]), "object prints with filament 3");
         assert_eq!(o.mesh.paint[0], crate::paint::pack([255, 0, 0, 255]), "painted with filament 2");
         assert_eq!(o.mesh.paint[2], 0);
+    }
+
+    /// `<mesh>` of `n` cubes of size 2, the k-th moved by (10k, 0, 0); `extra` goes after the triangles.
+    fn cubes_xml(n: usize, extra: &str) -> String {
+        let cube = crate::primitives::cuboid(Vec3::splat(2.0));
+        let (mut verts, mut tris) = (String::new(), String::new());
+        for k in 0..n {
+            for p in &cube.positions {
+                let _ = write!(verts, r#"<vertex x="{}" y="{}" z="{}"/>"#, p.x + 10.0 * k as f32, p.y, p.z);
+            }
+            for t in &cube.triangles {
+                let o = 8 * k as u32;
+                let _ = write!(tris, r#"<triangle v1="{}" v2="{}" v3="{}"/>"#, t[0] + o, t[1] + o, t[2] + o);
+            }
+        }
+        format!("<mesh><vertices>{verts}</vertices><triangles>{tris}{extra}</triangles></mesh>")
+    }
+
+    fn model(unit: &str, resources: &str, build: &str) -> String {
+        format!(
+            r#"<model unit="{unit}" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:p="http://schemas.microsoft.com/3dmanufacturing/production/2015/06"><resources>{resources}</resources><build>{build}</build></model>"#
+        )
+    }
+
+    fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut zw = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, data) in entries {
+            zw.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            zw.write_all(data).unwrap();
+        }
+        zw.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn units_scale_placements_too() {
+        let cube = format!(r#"<object id="1" type="model">{}</object>"#, cubes_xml(1, ""));
+        let comps = r#"<object id="2" type="model"><components><component objectid="1" transform="1 0 0 0 1 0 0 0 1 0 2 0"/></components></object><object id="3" type="model"><components><component objectid="1" transform="1 0 0 0 1 0 0 0 1 0 0 0"/><component objectid="1" transform="1 0 0 0 1 0 0 0 1 0 0 3"/></components></object>"#;
+        let build = r#"<item objectid="1" transform="1 0 0 0 1 0 0 0 1 1 0 0"/><item objectid="2" transform="1 0 0 0 1 0 0 0 1 1 0 0"/><item objectid="3" transform="1 0 0 0 1 0 0 0 1 1 0 0"/>"#;
+        let xml = model("inch", &format!("{cube}{comps}"), build);
+        let objs = read(&zip_of(&[("3D/3dmodel.model", xml.as_bytes())])).unwrap();
+        let centres: Vec<Vec3> = objs.iter().map(|o| o.world_mesh().bounds().center()).collect();
+        let expect = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 0.0), Vec3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 3.0)];
+        assert_eq!(centres.len(), 4);
+        for (c, e) in centres.iter().zip(expect) {
+            assert!((*c - e * 25.4).length() < 1e-3, "{c} vs {}", e * 25.4);
+        }
+        assert!((objs[0].world_mesh().bounds().size().x - 2.0 * 25.4).abs() < 1e-3);
+    }
+
+    #[test]
+    fn component_cycles_and_blowups_are_rejected() {
+        let cyc = model(
+            "millimeter",
+            r#"<object id="1" type="model"><components><component objectid="1"/></components></object>"#,
+            r#"<item objectid="1"/>"#,
+        );
+        let e = read(&zip_of(&[("3D/3dmodel.model", cyc.as_bytes())])).unwrap_err();
+        assert!(e.to_string().contains("contains itself"), "{e}");
+        // 12 triangles, 10 copies of that, 10 copies of that ... 12 levels deep
+        let mut res = format!(r#"<object id="1" type="model">{}</object>"#, cubes_xml(1, ""));
+        for id in 2..=13 {
+            let c = format!(r#"<component objectid="{}"/>"#, id - 1).repeat(10);
+            let _ = write!(res, r#"<object id="{id}" type="model"><components>{c}</components></object>"#);
+        }
+        let bomb = model("millimeter", &res, r#"<item objectid="13"/>"#);
+        let e = read(&zip_of(&[("3D/3dmodel.model", bomb.as_bytes())])).unwrap_err();
+        assert!(e.to_string().contains("triangles"), "{e}");
+    }
+
+    #[test]
+    fn stray_models_ignored_and_part_names_case_insensitive() {
+        let part = model("millimeter", &format!(r#"<object id="1" type="model">{}</object>"#, cubes_xml(1, "")), "");
+        let main = model(
+            "millimeter",
+            r#"<object id="5" name="A" type="model"><components><component p:path="/3d/OBJECTS/Object_1.MODEL" objectid="1"/></components></object>"#,
+            r#"<item objectid="5"/>"#,
+        );
+        let bytes = zip_of(&[
+            ("3D/3dmodel.model", main.as_bytes()),
+            ("3D/Objects/object_1.model", part.as_bytes()),
+            ("__MACOSX/3D/._3dmodel.model", b"\x00\x05\x16\x07 not xml <<<"),
+        ]);
+        let objs = read(&bytes).unwrap();
+        assert_eq!(objs.len(), 1);
+        assert_eq!(objs[0].mesh.triangles.len(), 12);
+    }
+
+    #[test]
+    fn read_capped_limits_entries() {
+        assert_eq!(read_capped(&[1u8; 10][..], 10, "x").unwrap().unwrap().len(), 10);
+        assert!(read_capped(&[1u8; 11][..], 10, "x").is_err());
+    }
+
+    #[test]
+    fn bambu_part_types() {
+        let mut res = String::new();
+        for id in 1..=3 {
+            let _ = write!(res, r#"<object id="{id}" type="model">{}</object>"#, cubes_xml(1, ""));
+        }
+        res.push_str(r#"<object id="9" name="Box" type="model"><components><component objectid="1"/><component objectid="2"/><component objectid="3"/></components></object>"#);
+        let main = model("millimeter", &res, r#"<item objectid="9"/>"#);
+        let cfg = br#"<config><object id="9"><part id="1" subtype="normal_part"/><part id="2" subtype="negative_part"></part><part id="3" subtype="modifier_part"></part></object></config>"#;
+        let objs = read(&zip_of(&[("3D/3dmodel.model", main.as_bytes()), ("Metadata/model_settings.config", cfg)])).unwrap();
+        assert_eq!(objs.len(), 2, "the modifier is not printed");
+        assert!(!objs[0].hole && objs[1].hole);
+    }
+
+    #[test]
+    fn negative_parts_roundtrip_through_a_slicer() {
+        let objs = vec![
+            IoObject::new("Block", crate::primitives::cuboid(Vec3::new(20.0, 20.0, 10.0)), None),
+            IoObject { hole: true, ..IoObject::new("Hole", crate::primitives::cuboid(Vec3::new(4.0, 4.0, 30.0)), None) },
+        ];
+        let bytes = write(&objs).unwrap();
+        // as a slicer would save it: without our editable copy
+        let mut z = zip::ZipArchive::new(Cursor::new(&bytes[..])).unwrap();
+        let mut entries = vec![];
+        for i in 0..z.len() {
+            let mut f = z.by_index(i).unwrap();
+            let mut v = vec![];
+            f.read_to_end(&mut v).unwrap();
+            entries.push((f.name().unwrap().into_owned(), v));
+        }
+        let kept: Vec<(&str, &[u8])> = entries.iter().filter(|(n, _)| n != PROJECT_COPY).map(|(n, v)| (n.as_str(), &v[..])).collect();
+        let back = read(&zip_of(&kept)).unwrap();
+        assert_eq!(back.len(), 2);
+        assert!(!back[0].hole && back[1].hole, "{:?}", back.iter().map(|o| (&o.name, o.hole)).collect::<Vec<_>>());
+        assert!((back[1].world_mesh().bounds().size().z - 30.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn prusa_volume_types() {
+        let res = format!(r#"<object id="1" name="Box" type="model">{}</object>"#, cubes_xml(3, ""));
+        let main = model("millimeter", &res, r#"<item objectid="1"/>"#);
+        let cfg = br#"<config><object id="1" instances_count="1"><metadata type="object" key="name" value="Box"/>
+<volume firstid="0" lastid="11"><metadata type="volume" key="volume_type" value="ModelPart"/></volume>
+<volume firstid="12" lastid="23"><metadata type="volume" key="name" value="Cutter"/><metadata type="volume" key="volume_type" value="NegativeVolume"/></volume>
+<volume firstid="24" lastid="35"><metadata type="volume" key="modifier" value="1"/></volume></object></config>"#;
+        let objs = read(&zip_of(&[("3D/3dmodel.model", main.as_bytes()), ("Metadata/Slic3r_PE_model.config", cfg)])).unwrap();
+        assert_eq!(objs.len(), 2);
+        assert_eq!((objs[0].mesh.triangles.len(), objs[0].mesh.positions.len(), objs[0].hole), (12, 8, false));
+        assert_eq!((objs[1].name.as_str(), objs[1].mesh.triangles.len(), objs[1].hole), ("Cutter", 12, true));
+        assert!((objs[1].mesh.bounds().center().x - 10.0).abs() < 1e-5);
+        assert_eq!(objs[0].group, objs[1].group);
+    }
+
+    #[test]
+    fn bad_triangles_dropped_with_their_paint() {
+        let extra = r#"<triangle v1="0" v2="1" v3="99" paint_color="8"/><triangle v1="0" v2="1" v3="2" paint_color="8"/>"#;
+        let main =
+            model("millimeter", &format!(r#"<object id="1" type="model">{}</object>"#, cubes_xml(1, extra)), r#"<item objectid="1"/>"#);
+        let o = &read(&zip_of(&[("3D/3dmodel.model", main.as_bytes())])).unwrap()[0];
+        assert_eq!(o.mesh.triangles.len(), 13);
+        assert_eq!(o.mesh.paint.len(), 13);
+        assert_ne!(o.mesh.paint[12], 0, "the painted triangle keeps its paint");
     }
 }

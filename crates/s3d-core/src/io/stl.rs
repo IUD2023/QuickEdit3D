@@ -4,10 +4,14 @@ use glam::Vec3;
 
 pub fn read(bytes: &[u8]) -> Result<Mesh> {
     if is_binary(bytes) {
-        read_binary(bytes)
-    } else {
-        read_ascii(bytes)
+        return read_binary(bytes);
     }
+    let m = read_ascii(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes))?;
+    // a binary file whose header starts with "solid" (and a wrong triangle count)
+    if m.is_empty() && bytes.len() >= 84 {
+        return read_binary(bytes);
+    }
+    Ok(m)
 }
 
 fn is_binary(b: &[u8]) -> bool {
@@ -17,7 +21,7 @@ fn is_binary(b: &[u8]) -> bool {
             return true;
         }
     }
-    !b.trim_ascii_start().starts_with(b"solid")
+    !b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(b).trim_ascii_start().starts_with(b"solid")
 }
 
 fn read_binary(b: &[u8]) -> Result<Mesh> {
@@ -49,7 +53,7 @@ fn read_ascii(b: &[u8]) -> Result<Mesh> {
             verts.push(Vec3::from(c));
         }
     }
-    let soup: Vec<[Vec3; 3]> = verts.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect();
+    let soup: Vec<[Vec3; 3]> = verts.as_chunks::<3>().0.to_vec();
     Ok(Mesh::from_soup(&soup))
 }
 
@@ -92,5 +96,14 @@ mod tests {
         let mut b = write_binary(&m, "x");
         b[..5].copy_from_slice(b"solid");
         assert_eq!(read(&b).unwrap().triangles.len(), 12);
+        // ... and a wrong triangle count
+        b[80..84].copy_from_slice(&1000u32.to_le_bytes());
+        assert_eq!(read(&b).unwrap().triangles.len(), 12);
+    }
+
+    #[test]
+    fn ascii_stl_with_bom() {
+        let src = b"\xEF\xBB\xBFsolid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n";
+        assert_eq!(read(src).unwrap().triangles.len(), 1);
     }
 }

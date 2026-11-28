@@ -92,7 +92,7 @@ impl<'a> Cursor<'a> {
 
 pub fn read(b: &[u8]) -> Result<Mesh> {
     let end = b.windows(10).position(|w| w == b"end_header").ok_or_else(|| Error::Parse("PLY: no end_header".into()))?;
-    let header = std::str::from_utf8(&b[..end]).map_err(|_| Error::Parse("PLY: bad header".into()))?;
+    let header = String::from_utf8_lossy(&b[..end]);
     let mut body = end + 10;
     while body < b.len() && (b[body] == b'\r' || b[body] == b'\n') {
         body += 1;
@@ -119,7 +119,7 @@ pub fn read(b: &[u8]) -> Result<Mesh> {
                     e.props.push(Prop {
                         name: name.to_string(),
                         ty: Ty::parse(it).ok_or_else(|| Error::Parse("PLY type".into()))?,
-                        list_count: Ty::parse(ct),
+                        list_count: Some(Ty::parse(ct).ok_or_else(|| Error::Parse("PLY list count type".into()))?),
                     });
                 }
             }
@@ -135,23 +135,39 @@ pub fn read(b: &[u8]) -> Result<Mesh> {
             _ => {}
         }
     }
-    let ascii_body = if enc == Enc::Ascii { std::str::from_utf8(&b[body..]).unwrap_or("") } else { "" };
+    let ascii_body = if enc == Enc::Ascii { String::from_utf8_lossy(&b[body..]) } else { "".into() };
+    // every record needs at least this much data: reject counts the file can't hold
+    let avail = if enc == Enc::Ascii { ascii_body.len() / 2 + 1 } else { b.len() - body.min(b.len()) };
+    let need = elems.iter().fold(0usize, |acc, e| {
+        let min = if enc == Enc::Ascii { e.props.len() } else { e.props.iter().map(|p| p.list_count.unwrap_or(p.ty).size()).sum() };
+        acc.saturating_add(e.count.saturating_mul(min))
+    });
+    if need > avail {
+        return Err(Error::Parse("PLY: element counts exceed the data".into()));
+    }
     let mut cur = Cursor { b, pos: body, enc, tokens: ascii_body.split_ascii_whitespace() };
     let mut m = Mesh::default();
-    for e in &elems {
+    let mut idx = Vec::new();
+    for e in elems.iter().filter(|e| !e.props.is_empty()) {
         for _ in 0..e.count {
             let mut xyz = [0f32; 3];
             for p in &e.props {
                 if let Some(ct) = p.list_count {
-                    let n = cur.read(ct)? as usize;
-                    let mut idx = Vec::with_capacity(n);
-                    for _ in 0..n {
-                        idx.push(cur.read(p.ty)? as u32);
+                    let n = cur.read(ct)?;
+                    let left = if enc == Enc::Ascii { ascii_body.len() } else { (b.len() - cur.pos.min(b.len())) / p.ty.size() };
+                    if !(0.0..=left as f64).contains(&n) || n.fract() != 0.0 {
+                        return Err(Error::Parse(format!("PLY: bad list length {n}")));
+                    }
+                    idx.clear();
+                    for _ in 0..n as usize {
+                        let v = cur.read(p.ty)?;
+                        if v < 0.0 || v.is_nan() {
+                            return Err(Error::Parse("PLY: negative face index".into()));
+                        }
+                        idx.push(v as u32);
                     }
                     if e.name == "face" && (p.name == "vertex_indices" || p.name == "vertex_index") {
-                        for k in 1..n.saturating_sub(1) {
-                            m.triangles.push([idx[0], idx[k], idx[k + 1]]);
-                        }
+                        super::triangulate_polygon(&m.positions, &idx, &mut m.triangles);
                     }
                 } else {
                     let v = cur.read(p.ty)?;
@@ -208,5 +224,42 @@ mod tests {
         let m = read(src).unwrap();
         assert_eq!(m.positions.len(), 4);
         assert_eq!(m.triangles.len(), 2);
+    }
+
+    const HEAD: &str = "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n";
+
+    #[test]
+    fn hostile_counts_are_rejected() {
+        let ascii = |rest: &str| read(format!("{HEAD}{rest}").as_bytes());
+        // list length far beyond the data (float and huge)
+        assert!(ascii("element face 1\nproperty list float int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n1e30 0 1 2\n").is_err());
+        assert!(
+            ascii("element face 1\nproperty list uint int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n4294967295 0 1 2\n").is_err()
+        );
+        // a huge element with no properties is skipped, a huge one with properties rejected
+        let ok = ascii(
+            "element junk 4000000000\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n",
+        );
+        assert_eq!(ok.unwrap().triangles.len(), 1);
+        assert!(
+            ascii("element face 4000000000\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n").is_err()
+        );
+        assert!(ascii("element face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 -1 2\n").is_err());
+        assert!(ascii("element face 1\nproperty list quad int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n3 0 1 2\n").is_err());
+        // binary: list count 0xFFFFFFFF
+        let mut b = b"ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uint uint vertex_indices\nend_header\n".to_vec();
+        b.extend(std::iter::repeat_n(0u8, 36));
+        b.extend(u32::MAX.to_le_bytes());
+        b.extend([0u8; 12]);
+        assert!(read(&b).is_err());
+    }
+
+    #[test]
+    fn latin1_header_and_concave_face() {
+        let mut src = b"ply\nformat ascii 1.0\ncomment made by J\xF6rg\nelement vertex 6\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n".to_vec();
+        src.extend_from_slice(b"0 0 0\n2 0 0\n2 1 0\n1 1 0\n1 2 0\n0 2 0\n6 2 3 4 5 0 1\n");
+        let m = read(&src).unwrap();
+        assert_eq!(m.triangles.len(), 4);
+        assert!((m.surface_area() - 3.0).abs() < 1e-5);
     }
 }

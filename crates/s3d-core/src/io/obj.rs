@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 /// Parse Wavefront OBJ. Each `o` (or `g` if no `o` is used) becomes an object.
-/// Faces are fan-triangulated; texture/normal indices are ignored.
+/// Polygons are triangulated; texture/normal indices are ignored.
 pub fn read(bytes: &[u8], default_name: &str) -> Result<Vec<IoObject>> {
     let s = String::from_utf8_lossy(bytes);
     let mut positions: Vec<Vec3> = Vec::new();
@@ -14,7 +14,10 @@ pub fn read(bytes: &[u8], default_name: &str) -> Result<Vec<IoObject>> {
     let uses_o = s.lines().any(|l| l.trim_start().starts_with("o "));
     let mut material: Option<String> = None;
     for (ln, line) in s.lines().enumerate() {
-        let line = line.split('#').next().unwrap_or("").trim();
+        let line = line.trim();
+        // names may contain '#': only strip comments from data lines
+        let named = ["o ", "g ", "usemtl "].iter().any(|t| line.starts_with(t));
+        let line = if named { line } else { line.split('#').next().unwrap_or("").trim() };
         let mut it = line.split_ascii_whitespace();
         match it.next() {
             Some("v") => {
@@ -57,23 +60,33 @@ pub fn read(bytes: &[u8], default_name: &str) -> Result<Vec<IoObject>> {
                         Ok(i as u32)
                     })
                     .collect::<Result<_>>()?;
-                let g = groups.last_mut().unwrap();
-                for k in 1..idx.len().saturating_sub(1) {
-                    g.1.push([idx[0], idx[k], idx[k + 1]]);
-                }
+                super::triangulate_polygon(&positions, &idx, &mut groups.last_mut().unwrap().1);
             }
             _ => {}
         }
     }
+    // each group's own vertices, in first-use order
+    let mut remap = vec![u32::MAX; positions.len()];
     Ok(groups
         .into_iter()
         .filter(|g| !g.1.is_empty())
-        .map(|(name, tris, mat)| {
-            let mut m = Mesh::new(positions.clone(), tris);
-            m.compact();
+        .map(|(name, mut tris, mat)| {
+            let mut used: Vec<u32> = vec![];
+            for v in tris.iter_mut().flatten() {
+                let r = &mut remap[*v as usize];
+                if *r == u32::MAX {
+                    *r = used.len() as u32;
+                    used.push(*v);
+                }
+                *v = *r;
+            }
+            let pos = used.iter().map(|&v| positions[v as usize]).collect();
+            for &v in &used {
+                remap[v as usize] = u32::MAX;
+            }
             // colour encoded in material name by our own exporter: mat_RRGGBBAA
             let color = mat.and_then(|m| m.strip_prefix("mat_").and_then(super::parse_hex_color));
-            IoObject::new(name, m, color)
+            IoObject::new(name, Mesh::new(pos, tris), color)
         })
         .collect())
 }
@@ -104,6 +117,12 @@ pub fn write(objects: &[IoObject], mtl_name: &str) -> (Vec<u8>, Option<String>) 
                 n
             });
             let _ = writeln!(s, "usemtl {name}");
+        } else if has_color {
+            // usemtl is a state: reset it, or this object inherits the previous colour
+            if !mtl.contains("newmtl default\n") {
+                mtl.push_str("newmtl default\nKd 0.8000 0.8000 0.8000\nd 1.0000\n\n");
+            }
+            s.push_str("usemtl default\n");
         }
         for p in &o.mesh.positions {
             let _ = writeln!(s, "v {} {} {}", p.x, p.y, p.z);
@@ -126,5 +145,34 @@ mod tests {
         let o = read(src, "x").unwrap();
         assert_eq!(o.len(), 1);
         assert_eq!(o[0].mesh.triangles.len(), 2);
+    }
+
+    #[test]
+    fn uncoloured_after_coloured_and_hash_in_names() {
+        let cube = crate::primitives::cuboid(Vec3::ONE);
+        let objs = [
+            IoObject::new("Red #1", cube.clone(), Some([255, 0, 0, 255])),
+            IoObject::new("Plain", cube.clone(), None),
+            IoObject::new("Red again", cube.clone(), Some([255, 0, 0, 255])),
+        ];
+        let (obj, mtl) = write(&objs, "t.mtl");
+        assert!(mtl.unwrap().contains("newmtl default"));
+        let back = read(&obj, "x").unwrap();
+        assert_eq!(back.len(), 3);
+        assert_eq!(back[0].name, "Red #1");
+        assert_eq!(back.iter().map(|o| o.color).collect::<Vec<_>>(), [Some([255, 0, 0, 255]), None, Some([255, 0, 0, 255])]);
+        assert!(back.iter().all(|o| o.mesh.positions.len() == 8 && o.mesh.volume() > 0.99));
+    }
+
+    #[test]
+    fn groups_share_vertices_and_concave_faces() {
+        // two groups using the same vertices; the second is a concave L-shaped hexagon
+        let src = b"v 0 0 0\nv 2 0 0\nv 2 1 0\nv 1 1 0\nv 1 2 0\nv 0 2 0\ng a\nf 1 2 3\ng b\nf 3 4 5 6 1 2\n";
+        let o = read(src, "x").unwrap();
+        assert_eq!(o.len(), 2);
+        assert_eq!(o[0].mesh.positions.len(), 3);
+        assert_eq!(o[1].mesh.positions.len(), 6);
+        assert_eq!(o[0].mesh.positions, [Vec3::ZERO, Vec3::new(2.0, 0.0, 0.0), Vec3::new(2.0, 1.0, 0.0)]);
+        assert!((o[1].mesh.surface_area() - 3.0).abs() < 1e-5);
     }
 }
