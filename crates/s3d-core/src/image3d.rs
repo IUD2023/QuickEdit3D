@@ -185,23 +185,20 @@ pub fn prepare(img: &Gray, o: &ImageOptions) -> Field {
         v.iter_mut().for_each(|x| *x = 1.0 - *x);
     }
     blur(&mut v, w, h, o.smooth.min(16) as usize);
-    match o.mode {
-        ImageMode::Edge => {
-            let at = |x: isize, y: isize| v[(y.clamp(0, h as isize - 1) as usize) * w + x.clamp(0, w as isize - 1) as usize];
-            let mut e = vec![0.0f32; w * h];
-            for y in 0..h as isize {
-                for x in 0..w as isize {
-                    let gx =
-                        at(x + 1, y - 1) + 2.0 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2.0 * at(x - 1, y) - at(x - 1, y + 1);
-                    let gy =
-                        at(x - 1, y + 1) + 2.0 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2.0 * at(x, y - 1) - at(x + 1, y - 1);
-                    e[y as usize * w + x as usize] = (gx * gx + gy * gy).sqrt();
-                }
+    if o.mode == ImageMode::Edge {
+        let at = |x: isize, y: isize| v[(y.clamp(0, h as isize - 1) as usize) * w + x.clamp(0, w as isize - 1) as usize];
+        let mut e = vec![0.0f32; w * h];
+        for y in 0..h as isize {
+            for x in 0..w as isize {
+                let gx =
+                    at(x + 1, y - 1) + 2.0 * at(x + 1, y) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2.0 * at(x - 1, y) - at(x - 1, y + 1);
+                let gy =
+                    at(x - 1, y + 1) + 2.0 * at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - 2.0 * at(x, y - 1) - at(x + 1, y - 1);
+                e[y as usize * w + x as usize] = (gx * gx + gy * gy).sqrt();
             }
-            let max = e.iter().cloned().fold(1e-6, f32::max);
-            v = e.into_iter().map(|x| x / max).collect();
         }
-        _ => {}
+        let max = e.iter().cloned().fold(1e-6, f32::max);
+        v = e.into_iter().map(|x| x / max).collect();
     }
     if matches!(o.mode, ImageMode::HeightMap | ImageMode::Edge | ImageMode::Lithophane) && o.levels >= 2 && o.levels < 256 {
         let l = (o.levels - 1) as f32;

@@ -286,7 +286,7 @@ impl Shape {
 /// Triangles filling a closed outline (indices into it), for drawing.
 pub fn triangulate(outline: &[Vec2]) -> Vec<[usize; 3]> {
     let flat: Vec<f64> = outline.iter().flat_map(|p| [p.x as f64, p.y as f64]).collect();
-    earcutr::earcut(&flat, &[], 2).map(|t| t.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()).unwrap_or_default()
+    earcutr::earcut(&flat, &[], 2).map(|t| t.as_chunks::<3>().0.to_vec()).unwrap_or_default()
 }
 
 /// Every shape's outline must make a solid, and at least one shape must be solid.
@@ -407,7 +407,7 @@ fn revolve_outline(c: &[Vec2], start: f32, sweep: f32) -> Result<Mesh> {
         // flat ends: the outline itself at the start and end angles
         let flat: Vec<f64> = c.iter().flat_map(|p| [p.x as f64, p.y as f64]).collect();
         let caps = earcutr::earcut(&flat, &[], 2).map_err(|e| Error::Parse(format!("revolve: {e:?}")))?;
-        for t in caps.chunks_exact(3) {
+        for t in caps.as_chunks::<3>().0 {
             let (i, mut j, mut k) = (t[0], t[1], t[2]);
             if (c[j] - c[i]).perp_dot(c[k] - c[i]) < 0.0 {
                 std::mem::swap(&mut j, &mut k);

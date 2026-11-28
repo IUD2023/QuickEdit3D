@@ -93,9 +93,9 @@ pub fn underside_prisms(m: &Mesh, height: f32, floor: f32, progress: &Progress) 
         }
     }
     let mut patches: HashMap<usize, Vec<usize>> = HashMap::new();
-    for k in 0..down.len() {
+    for (k, &d) in down.iter().enumerate() {
         let r = find(&mut parent, k);
-        patches.entry(r).or_default().push(down[k]);
+        patches.entry(r).or_default().push(d);
     }
 
     let mut out = vec![];
@@ -130,7 +130,7 @@ pub fn underside_prisms(m: &Mesh, height: f32, floor: f32, progress: &Progress) 
         let mut b = Aabb::from_points(top.iter().flatten());
         b.min.z = floor;
         let wanted = (b.size().max_element() / 150.0).max(0.05);
-        let h = crate::sdf::union_voxel(&b, wanted, STACK_VOXELS);
+        let h = crate::sdf::union_voxel(&b, wanted, STACK_VOXELS)?;
         let mut all = Mesh::default();
         for layer in &layers {
             if let Some(c) = column(layer, floor, h) {
@@ -312,9 +312,9 @@ fn split_pinches(layer: &mut Vec<[Vec3; 3]>) -> Vec<[Vec3; 3]> {
             }
             if sizes.len() > 1 {
                 let keep = *sizes.iter().max_by_key(|(r, n)| (**n, std::cmp::Reverse(**r))).unwrap().0;
-                for k in 0..tris.len() {
+                for (k, &t) in tris.iter().enumerate() {
                     if root(&mut group, k) != keep {
-                        drop.push(tris[k]);
+                        drop.push(t);
                     }
                 }
                 break; // one corner at a time: the layer changed

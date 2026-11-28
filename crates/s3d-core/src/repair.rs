@@ -57,8 +57,7 @@ impl Default for RepairOptions {
 
 /// Run the full repair pipeline in place.
 pub fn repair(m: &mut Mesh, opts: RepairOptions) -> RepairLog {
-    let mut log = RepairLog::default();
-    log.welded_vertices = weld(m, opts.weld_tolerance);
+    let mut log = RepairLog { welded_vertices: weld(m, opts.weld_tolerance), ..Default::default() };
     log.removed_degenerate = remove_degenerate(m);
     log.removed_inner_walls = remove_internal_walls(m);
     log.removed_duplicates = remove_duplicate_faces(m);
@@ -122,13 +121,18 @@ pub fn weld(m: &mut Mesh, tol: f32) -> usize {
 pub fn remove_degenerate(m: &mut Mesh) -> usize {
     let before = m.triangles.len();
     let pos = &m.positions;
-    m.triangles.retain(|t| {
-        if t[0] == t[1] || t[1] == t[2] || t[0] == t[2] {
-            return false;
-        }
-        let (a, b, c) = (pos[t[0] as usize], pos[t[1] as usize], pos[t[2] as usize]);
-        (b - a).cross(c - a).length_squared() > 1e-18
-    });
+    let keep: Vec<bool> = m
+        .triangles
+        .iter()
+        .map(|t| {
+            if t[0] == t[1] || t[1] == t[2] || t[0] == t[2] {
+                return false;
+            }
+            let (a, b, c) = (pos[t[0] as usize], pos[t[1] as usize], pos[t[2] as usize]);
+            (b - a).cross(c - a).length_squared() > 1e-18
+        })
+        .collect();
+    m.retain_triangles(&keep);
     before - m.triangles.len()
 }
 
@@ -144,16 +148,17 @@ pub fn remove_internal_walls(m: &mut Mesh) -> usize {
     let size = m.bounds().size().max_element().max(1e-3);
     let tol = size * 1e-5;
     // group faces by plane, ignoring which way they face
-    let mut planes: HashMap<(i64, i64, i64, i64), Vec<(usize, bool)>> = HashMap::new();
+    type PlaneKey = (i64, i64, i64, i64);
+    let mut planes: HashMap<PlaneKey, Vec<(usize, bool)>> = HashMap::new();
     let mut normal = vec![Vec3::ZERO; nt];
-    for i in 0..nt {
+    for (i, nrm) in normal.iter_mut().enumerate() {
         let [a, b, c] = m.tri(i);
         let n = (b - a).cross(c - a);
         if n.length_squared() <= 1e-24 {
             continue;
         }
         let n = n.normalize();
-        normal[i] = n;
+        *nrm = n;
         // the same way round for both sides
         let first = if n.x.abs() > 1e-6 { n.x } else if n.y.abs() > 1e-6 { n.y } else { n.z };
         let (cn, side) = if first > 0.0 { (n, true) } else { (-n, false) };
@@ -168,41 +173,64 @@ pub fn remove_internal_walls(m: &mut Mesh) -> usize {
         if (p - a).dot(n).abs() > tol * 20.0 {
             return false;
         }
-        let e = |u: Vec3, v: Vec3| (v - u).cross(p - u).dot(n);
-        let lim = tol * size;
-        e(a, b) > lim && e(b, c) > lim && e(c, a) > lim
+        // distance from each edge, clearly inside (not on an edge), whatever the face's size
+        let e = |u: Vec3, v: Vec3| (v - u).cross(p - u).dot(n) > tol * (v - u).length();
+        e(a, b) && e(b, c) && e(c, a)
     };
     for faces in planes.values() {
-        let (pos, neg): (Vec<_>, Vec<_>) = faces.iter().partition(|f| f.1);
-        if pos.is_empty() || neg.is_empty() {
+        if !faces.iter().any(|f| f.1) || faces.iter().all(|f| f.1) {
             continue;
         }
-        for (mine, theirs) in [(&pos, &neg), (&neg, &pos)] {
-            for &(i, _) in mine.iter() {
-                let [a, b, c] = m.tri(i);
-                // a few points inside it (the centre alone can sit right on the other
-                // side's diagonal)
-                let pts = [(a + b + c) / 3.0, a * 0.6 + b * 0.2 + c * 0.2, a * 0.2 + b * 0.6 + c * 0.2, a * 0.2 + b * 0.2 + c * 0.6];
-                if pts.iter().any(|&p| theirs.iter().any(|&(j, _)| inside(p, j))) {
-                    drop[i] = true;
+        // a 2D grid over the plane, so each point only tests the faces near it
+        let n0 = normal[faces[0].0];
+        let (u, v) = (n0.any_orthonormal_vector(), n0.cross(n0.any_orthonormal_vector()));
+        let to2 = |p: Vec3| Vec2::new(p.dot(u), p.dot(v));
+        let margin = Vec2::splat(tol * 20.0);
+        let boxes: Vec<(Vec2, Vec2)> = faces
+            .iter()
+            .map(|&(i, _)| {
+                let [a, b, c] = m.tri(i).map(to2);
+                (a.min(b).min(c) - margin, a.max(b).max(c) + margin)
+            })
+            .collect();
+        let (lo, hi) = boxes.iter().fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(lo, hi), b| (lo.min(b.0), hi.max(b.1)));
+        let mean = boxes.iter().map(|b| (b.1 - b.0).max_element()).sum::<f32>() / boxes.len() as f32;
+        let cell = mean.max((hi - lo).max_element() / (2.0 * (faces.len() as f32).sqrt() + 1.0)).max(1e-9);
+        let key = |p: Vec2| {
+            let k = ((p - lo) / cell).floor();
+            (k.x as i32, k.y as i32)
+        };
+        let mut grid: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+        for (fi, b) in boxes.iter().enumerate() {
+            let (k0, k1) = (key(b.0), key(b.1));
+            for x in k0.0..=k1.0 {
+                for y in k0.1..=k1.1 {
+                    grid.entry((x, y)).or_default().push(fi as u32);
                 }
+            }
+        }
+        for &(i, side) in faces {
+            let [a, b, c] = m.tri(i);
+            // a few points inside it (the centre alone can sit right on the other
+            // side's diagonal)
+            let pts = [(a + b + c) / 3.0, a * 0.6 + b * 0.2 + c * 0.2, a * 0.2 + b * 0.6 + c * 0.2, a * 0.2 + b * 0.2 + c * 0.6];
+            let hit = |p: Vec3| {
+                grid.get(&key(to2(p))).is_some_and(|near| {
+                    near.iter().any(|&f| {
+                        let (j, s) = faces[f as usize];
+                        s != side && inside(p, j)
+                    })
+                })
+            };
+            if pts.iter().any(|&p| hit(p)) {
+                drop[i] = true;
             }
         }
     }
     let removed = drop.iter().filter(|&&d| d).count();
     if removed > 0 {
-        if m.is_painted() {
-            let mut k = 0;
-            m.paint.retain(|_| {
-                k += 1;
-                !drop[k - 1]
-            });
-        }
-        let mut k = 0;
-        m.triangles.retain(|_| {
-            k += 1;
-            !drop[k - 1]
-        });
+        let keep: Vec<bool> = drop.iter().map(|d| !d).collect();
+        m.retain_triangles(&keep);
     }
     removed
 }
@@ -210,11 +238,16 @@ pub fn remove_internal_walls(m: &mut Mesh) -> usize {
 pub fn remove_duplicate_faces(m: &mut Mesh) -> usize {
     let before = m.triangles.len();
     let mut seen = HashSet::new();
-    m.triangles.retain(|t| {
-        let mut k = *t;
-        k.sort_unstable();
-        seen.insert(k)
-    });
+    let keep: Vec<bool> = m
+        .triangles
+        .iter()
+        .map(|t| {
+            let mut k = *t;
+            k.sort_unstable();
+            seen.insert(k)
+        })
+        .collect();
+    m.retain_triangles(&keep);
     before - m.triangles.len()
 }
 
@@ -304,7 +337,7 @@ pub fn fill_holes(m: &mut Mesh, max_edges: usize) -> (usize, usize) {
             (0..poly.len()).map(|i| [poly[i], poly[(i + 1) % poly.len()], ci]).collect()
         });
         added += tris.len();
-        m.triangles.extend(tris);
+        m.push_triangles(tris);
         holes += 1;
     }
     (holes, added)
@@ -402,6 +435,80 @@ mod tests {
         assert!(analyze(&m).is_watertight());
         assert_eq!(m.triangles.len(), 12);
         assert!((m.volume() - 1000.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn inner_walls_of_finely_tessellated_boxes() {
+        // two touching boxes made of many small faces (each well under 1% of the model
+        // size): the shared wall is hidden on both sides and must go
+        fn fine_box(lo: Vec3, size: Vec3, n: u32) -> Mesh {
+            let mut soup = vec![];
+            for axis in 0..3 {
+                let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+                for side in [0.0f32, 1.0] {
+                    for i in 0..n {
+                        for j in 0..n {
+                            let p = |a: u32, b: u32| {
+                                let mut q = lo;
+                                q[axis] += size[axis] * side;
+                                q[u] += size[u] * a as f32 / n as f32;
+                                q[v] += size[v] * b as f32 / n as f32;
+                                q
+                            };
+                            let (a, b, c, d) = (p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1));
+                            if side > 0.0 {
+                                soup.extend([[a, b, c], [a, c, d]]);
+                            } else {
+                                soup.extend([[a, c, b], [a, d, c]]);
+                            }
+                        }
+                    }
+                }
+            }
+            Mesh::from_soup(&soup)
+        }
+        let n = 100;
+        let mut m = fine_box(Vec3::ZERO, Vec3::splat(10.0), n);
+        m.append(&fine_box(Vec3::new(10.0, 0.0, 0.0), Vec3::splat(10.0), n));
+        m.paint = (0..m.triangles.len() as u32).collect();
+        let before = m.triangles.len();
+        weld(&mut m, 1e-4);
+        let removed = remove_internal_walls(&mut m);
+        assert_eq!(removed, 4 * (n * n) as usize);
+        assert_eq!(m.triangles.len(), before - removed);
+        assert_eq!(m.paint.len(), m.triangles.len());
+        assert!(analyze(&m).is_watertight());
+        assert!((m.volume() - 2000.0).abs() < 0.1);
+        // paint followed its triangles
+        let mut fresh = fine_box(Vec3::ZERO, Vec3::splat(10.0), n);
+        fresh.append(&fine_box(Vec3::new(10.0, 0.0, 0.0), Vec3::splat(10.0), n));
+        for (i, &p) in m.paint.iter().enumerate().step_by(997) {
+            let t = fresh.tri(p as usize);
+            let [a, b, c] = m.tri(i);
+            assert!(t[0].distance(a) + t[1].distance(b) + t[2].distance(c) < 1e-3);
+        }
+    }
+
+    #[test]
+    fn cleanup_keeps_paint_in_step() {
+        let mut m = cuboid(Vec3::splat(10.0));
+        m.paint = (1..=12).collect();
+        // a degenerate face and a duplicate, painted differently
+        m.triangles.insert(3, [0, 0, 1]);
+        m.paint.insert(3, 100);
+        let dup = m.triangles[5];
+        m.triangles.push(dup);
+        m.paint.push(200);
+        assert_eq!(remove_degenerate(&mut m), 1);
+        assert_eq!(remove_duplicate_faces(&mut m), 1);
+        assert_eq!(m.paint, (1..=12).collect::<Vec<u32>>());
+        // a filled hole adds unpainted faces
+        m.triangles.truncate(10);
+        m.paint.truncate(10);
+        let (h, t) = fill_holes(&mut m, 100);
+        assert_eq!((h, t), (1, 2));
+        assert_eq!(m.paint.len(), 12);
+        assert_eq!(&m.paint[10..], &[0, 0]);
     }
 
     #[test]

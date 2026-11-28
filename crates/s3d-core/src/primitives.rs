@@ -249,7 +249,7 @@ impl Primitive {
 /// angular spacing) or the L1 direction for chamfers (45° flats, triangular corners).
 pub fn beveled_box(size: Vec3, radius: f32, segments: u32, chamfer: bool) -> Mesh {
     let h = size * 0.5;
-    let r = radius.clamp(0.0, h.min_element());
+    let r = radius.max(0.0).min(h.min_element().max(0.0));
     if r <= 1e-6 {
         return cuboid(size);
     }
@@ -349,7 +349,7 @@ pub fn revolve(profile: &[(f32, f32)], segments: u32) -> Mesh {
 
 /// Cylinder with filleted (segments > 1) or chamfered (segments == 1) top and bottom edges.
 pub fn beveled_cylinder(radius: f32, height: f32, segments: u32, edge: f32, edge_segments: u32) -> Mesh {
-    let e = edge.clamp(0.0, radius.min(height * 0.5));
+    let e = edge.max(0.0).min(radius.min(height * 0.5).max(0.0));
     let hz = height * 0.5;
     if e <= 1e-6 {
         return frustum(radius, radius, height, segments);
@@ -509,7 +509,7 @@ pub fn torus(major: f32, minor: f32, nmaj: u32, nmin: u32) -> Mesh {
 
 pub fn tube(r_out: f32, r_in: f32, height: f32, segments: u32) -> Mesh {
     let n = segments.max(3);
-    let r_in = r_in.clamp(0.0, r_out * 0.999);
+    let r_in = r_in.max(0.0).min((r_out * 0.999).max(0.0));
     if r_in <= 0.0 {
         return frustum(r_out, r_out, height, n);
     }
@@ -573,6 +573,14 @@ pub fn wedge(size: Vec3) -> Mesh {
 mod tests {
     use super::*;
     use crate::analysis::analyze;
+
+    #[test]
+    fn negative_sizes_dont_panic() {
+        let _ = beveled_box(Vec3::new(-2.0, 3.0, 3.0), 1.0, 4, false);
+        let _ = beveled_cylinder(-2.0, 5.0, 16, 1.0, 3);
+        let _ = beveled_cylinder(2.0, -5.0, 16, 1.0, 3);
+        let _ = tube(-2.0, 1.0, 5.0, 16);
+    }
 
     #[test]
     fn all_primitives_are_closed_and_outward() {

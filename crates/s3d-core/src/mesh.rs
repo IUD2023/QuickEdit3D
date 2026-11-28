@@ -62,13 +62,30 @@ impl Aabb {
     }
     /// Slab test. Returns entry distance along the ray.
     pub fn ray_hit(&self, origin: Vec3, dir: Vec3) -> Option<f32> {
-        let inv = dir.recip();
-        let t1 = (self.min - origin) * inv;
-        let t2 = (self.max - origin) * inv;
-        let tmin = t1.min(t2).max_element();
-        let tmax = t1.max(t2).min_element();
+        if self.is_empty() {
+            return None;
+        }
+        let (tmin, tmax) = slab(self.min, self.max, origin, dir.recip());
         (tmax >= tmin.max(0.0)).then_some(tmin.max(0.0))
     }
+}
+
+/// Ray / box slab interval (entry, exit) for `inv` = 1 / direction. A ray parallel to an
+/// axis (inv = ±inf) that starts on one of the box's planes gives 0 * inf = NaN; that axis
+/// then doesn't limit the interval (the origin is within the slab).
+#[inline]
+pub(crate) fn slab(min: Vec3, max: Vec3, o: Vec3, inv: Vec3) -> (f32, f32) {
+    let (mut t0, mut t1) = (f32::NEG_INFINITY, f32::INFINITY);
+    for k in 0..3 {
+        let a = (min[k] - o[k]) * inv[k];
+        let b = (max[k] - o[k]) * inv[k];
+        if a.is_nan() || b.is_nan() {
+            continue;
+        }
+        t0 = t0.max(a.min(b));
+        t1 = t1.min(a.max(b));
+    }
+    (t0, t1)
 }
 
 /// Indexed triangle mesh. Counter-clockwise winding = outward facing.
@@ -218,6 +235,29 @@ impl Mesh {
         }
         self.positions = pos;
     }
+    /// Keep the triangles whose `keep` entry is true (paint stays in step).
+    pub fn retain_triangles(&mut self, keep: &[bool]) {
+        if self.paint.len() == self.triangles.len() {
+            let mut k = 0;
+            self.paint.retain(|_| {
+                k += 1;
+                keep[k - 1]
+            });
+        }
+        let mut k = 0;
+        self.triangles.retain(|_| {
+            k += 1;
+            keep[k - 1]
+        });
+    }
+    /// Add triangles; painted meshes give them no paint (0).
+    pub fn push_triangles(&mut self, tris: impl IntoIterator<Item = [u32; 3]>) {
+        let painted = self.paint.len() == self.triangles.len() && !self.paint.is_empty();
+        self.triangles.extend(tris);
+        if painted {
+            self.paint.resize(self.triangles.len(), 0);
+        }
+    }
 
     /// Möller–Trumbore ray cast. Returns (distance, triangle index).
     pub fn ray_cast(&self, origin: Vec3, dir: Vec3) -> Option<(f32, usize)> {
@@ -226,9 +266,7 @@ impl Mesh {
 
     /// Nearest hit whose (local) hit point passes `accept` — e.g. to skip a clipped region.
     pub fn ray_cast_where(&self, origin: Vec3, dir: Vec3, accept: impl Fn(Vec3) -> bool) -> Option<(f32, usize)> {
-        if self.bounds().ray_hit(origin, dir).is_none() {
-            return None;
-        }
+        self.bounds().ray_hit(origin, dir)?;
         let mut best: Option<(f32, usize)> = None;
         for i in 0..self.triangles.len() {
             let [a, b, c] = self.tri(i);
@@ -241,8 +279,9 @@ impl Mesh {
         best
     }
 
-    /// Split into connected components (by shared vertex indices).
-    pub fn connected_components(&self) -> Vec<Mesh> {
+    /// Component of each triangle (by shared vertex indices) and the number of components.
+    /// Components are numbered in a stable order (by their union-find root).
+    pub fn component_labels(&self) -> (Vec<u32>, usize) {
         let n = self.positions.len();
         let mut parent: Vec<u32> = (0..n as u32).collect();
         fn find(p: &mut [u32], mut x: u32) -> u32 {
@@ -261,25 +300,47 @@ impl Mesh {
                 }
             }
         }
+        let roots: Vec<u32> = self.triangles.iter().map(|t| find(&mut parent, t[0])).collect();
+        // number the roots in increasing order
+        let mut id = vec![u32::MAX; n];
+        for &r in &roots {
+            id[r as usize] = 0;
+        }
+        let mut count = 0usize;
+        for v in id.iter_mut().filter(|v| **v == 0) {
+            *v = count as u32;
+            count += 1;
+        }
+        (roots.iter().map(|&r| id[r as usize]).collect(), count)
+    }
+
+    /// Split into connected components (by shared vertex indices).
+    pub fn connected_components(&self) -> Vec<Mesh> {
+        let (label, count) = self.component_labels();
         let painted = self.is_painted();
-        let mut groups: std::collections::BTreeMap<u32, (Vec<[u32; 3]>, Vec<u32>)> = Default::default();
+        let mut out = vec![Mesh::default(); count];
+        // a vertex belongs to one component only, so one remap serves them all
+        let mut remap = vec![u32::MAX; self.positions.len()];
         for (i, t) in self.triangles.iter().enumerate() {
-            let r = find(&mut parent, t[0]);
-            let g = groups.entry(r).or_default();
-            g.0.push(*t);
+            let m = &mut out[label[i] as usize];
+            let mut nt = [0u32; 3];
+            for (k, &v) in t.iter().enumerate() {
+                let r = &mut remap[v as usize];
+                if *r == u32::MAX {
+                    *r = m.positions.len() as u32;
+                    m.positions.push(self.positions[v as usize]);
+                }
+                nt[k] = *r;
+            }
+            m.triangles.push(nt);
             if painted {
-                g.1.push(self.paint[i]);
+                m.paint.push(self.paint[i]);
             }
         }
-        groups
-            .into_values()
-            .map(|(tris, paint)| {
-                let mut m = Mesh { positions: self.positions.clone(), triangles: tris, paint };
-                m.compact();
-                m.tidy_paint();
-                m
-            })
-            .collect()
+        for m in &mut out {
+            m.tidy_paint();
+        }
+        out
     }
 }
 
@@ -303,6 +364,16 @@ mod tests {
     }
 
     #[test]
+    fn ray_along_a_face_plane_hits_the_box() {
+        // straight down from a point on the box's side plane: 0 * inf must not reject it
+        let b = Aabb { min: Vec3::ZERO, max: Vec3::ONE };
+        assert_eq!(b.ray_hit(Vec3::new(0.0, 0.5, 5.0), -Vec3::Z), Some(4.0));
+        assert_eq!(b.ray_hit(Vec3::new(1.0, 1.0, 5.0), -Vec3::Z), Some(4.0));
+        assert_eq!(b.ray_hit(Vec3::new(1.5, 0.5, 5.0), -Vec3::Z), None);
+        assert_eq!(Aabb::EMPTY.ray_hit(Vec3::ZERO, Vec3::Z), None);
+    }
+
+    #[test]
     fn mirror_keeps_volume_positive() {
         let mut m = primitives::cuboid(Vec3::splat(2.0));
         m.transform(&Mat4::from_scale(Vec3::new(-1.0, 1.0, 1.0)));
@@ -316,5 +387,28 @@ mod tests {
         b.translate(Vec3::X * 5.0);
         m.append(&b);
         assert_eq!(m.connected_components().len(), 2);
+    }
+
+    #[test]
+    fn many_components_keep_paint() {
+        // thousands of specks must split quickly, each keeping its own paint
+        let mut m = Mesh::default();
+        for i in 0..5000 {
+            let mut b = primitives::cuboid(Vec3::splat(0.1));
+            b.translate(Vec3::new((i % 100) as f32, (i / 100) as f32, 0.0));
+            b.paint = vec![i as u32 + 1; b.triangles.len()];
+            m.append(&b);
+        }
+        let parts = m.connected_components();
+        assert_eq!(parts.len(), 5000);
+        for p in &parts {
+            assert_eq!(p.positions.len(), 8);
+            assert_eq!(p.triangles.len(), 12);
+            assert_eq!(p.paint.len(), 12);
+            assert!(p.paint.iter().all(|&c| c == p.paint[0]));
+            assert!((p.volume() - 0.001).abs() < 1e-6);
+        }
+        let (_, n) = m.component_labels();
+        assert_eq!(n, 5000);
     }
 }

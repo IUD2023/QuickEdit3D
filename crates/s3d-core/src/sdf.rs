@@ -48,7 +48,9 @@ impl Grid {
         // fractional offset so axis-aligned faces never sit exactly on grid planes
         let origin = b.min - Vec3::splat(pad) - Vec3::new(0.3713, 0.2917, 0.4371) * h;
         let size = b.size() + Vec3::splat(2.0 * pad + h);
-        let n = [(size.x / h).ceil() as usize + 1, (size.y / h).ceil() as usize + 1, (size.z / h).ceil() as usize + 1];
+        // (pick_voxel keeps this small; the cap only stops NaN / overflow from slipping through)
+        let cells = |s: f32| ((s / h).ceil().clamp(0.0, 1e6)) as usize + 1;
+        let n = [cells(size.x), cells(size.y), cells(size.z)];
         Grid { origin, h, n }
     }
     fn len(&self) -> usize {
@@ -182,12 +184,12 @@ fn propagate(g: &Grid, cp: &mut [Vec3], d2: &mut [f32], prog: &Progress) -> Resu
 }
 
 /// Inside/outside by ray parity along +X for every (y, z) row.
-fn inside_mask(m: &Mesh, g: &Grid) -> Vec<bool> {
-    parity_mask(m, g, 0)
+fn inside_mask(m: &Mesh, g: &Grid, prog: &Progress) -> Result<Vec<bool>> {
+    parity_mask(m, g, 0, prog)
 }
 
 /// Inside test by counting crossings along rays parallel to `axis` (exact for closed meshes).
-fn parity_mask(m: &Mesh, g: &Grid, axis: usize) -> Vec<bool> {
+fn parity_mask(m: &Mesh, g: &Grid, axis: usize, prog: &Progress) -> Result<Vec<bool>> {
     let (ax, bx, cx) = (axis, (axis + 1) % 3, (axis + 2) % 3);
     let (na, nb, nc) = (g.n[ax], g.n[bx], g.n[cx]);
     // tiny jitter so rays never pass exactly through vertices or along edges
@@ -195,6 +197,9 @@ fn parity_mask(m: &Mesh, g: &Grid, axis: usize) -> Vec<bool> {
     let jc = g.h * 0.000_517_9;
     let mut rows: Vec<Vec<f32>> = vec![vec![]; nb * nc];
     for t in 0..m.triangles.len() {
+        if t % 4096 == 0 {
+            prog.check()?;
+        }
         let [a, b, c] = m.tri(t);
         let lo = a.min(b).min(c);
         let hi = a.max(b).max(c);
@@ -224,6 +229,7 @@ fn parity_mask(m: &Mesh, g: &Grid, axis: usize) -> Vec<bool> {
     }
     let mut inside = vec![false; g.len()];
     for k in 0..nc {
+        prog.check()?;
         for j in 0..nb {
             let r = &mut rows[j + nb * k];
             if r.is_empty() {
@@ -244,17 +250,20 @@ fn parity_mask(m: &Mesh, g: &Grid, axis: usize) -> Vec<bool> {
             }
         }
     }
-    inside
+    Ok(inside)
 }
 
 /// Inside test for overlapping closed solids: inside if inside any of them (winding number
 /// above zero along +X), so where they overlap they add up instead of cancelling.
-fn winding_mask(m: &Mesh, g: &Grid) -> Vec<bool> {
+fn winding_mask(m: &Mesh, g: &Grid, prog: &Progress) -> Result<Vec<bool>> {
     let (nx, ny, nz) = (g.n[0], g.n[1], g.n[2]);
     let jb = g.h * 0.000_731_4;
     let jc = g.h * 0.000_517_9;
     let mut rows: Vec<Vec<(f32, i32)>> = vec![vec![]; ny * nz];
     for t in 0..m.triangles.len() {
+        if t % 4096 == 0 {
+            prog.check()?;
+        }
         let [a, b, c] = m.tri(t);
         let lo = a.min(b).min(c);
         let hi = a.max(b).max(c);
@@ -286,6 +295,7 @@ fn winding_mask(m: &Mesh, g: &Grid) -> Vec<bool> {
     }
     let mut inside = vec![false; g.len()];
     for k in 0..nz {
+        prog.check()?;
         for j in 0..ny {
             let r = &mut rows[j + ny * k];
             if r.is_empty() {
@@ -303,11 +313,11 @@ fn winding_mask(m: &Mesh, g: &Grid) -> Vec<bool> {
             }
         }
     }
-    inside
+    Ok(inside)
 }
 
 /// The voxel size [`union_of_solids`] uses for a mesh with these bounds.
-pub fn union_voxel(b: &Aabb, wanted: f32, max_voxels: usize) -> f32 {
+pub fn union_voxel(b: &Aabb, wanted: f32, max_voxels: usize) -> Result<f32> {
     pick_voxel(b, wanted * 4.0, wanted, max_voxels)
 }
 
@@ -319,10 +329,10 @@ pub fn union_of_solids(m: &Mesh, wanted: f32, max_voxels: usize, prog: &Progress
         return Err(Error::Parse("nothing to join".into()));
     }
     let b = m.bounds();
-    let h = union_voxel(&b, wanted, max_voxels);
+    let h = union_voxel(&b, wanted, max_voxels)?;
     let g = Grid::new(&b, wanted * 4.0 + 2.0 * h, h);
     let (cp, d2) = distances(m, &g, &prog.range(0.0, 0.55))?;
-    let inside = winding_mask(m, &g);
+    let inside = winding_mask(m, &g, prog)?;
     let d: Vec<f32> = d2.iter().zip(inside).map(|(d, ins)| if ins { -d.sqrt() } else { d.sqrt() }).collect();
     prog.check()?;
     let f = Field { d, cp, shift: 0.0 };
@@ -332,9 +342,9 @@ pub fn union_of_solids(m: &Mesh, wanted: f32, max_voxels: usize, prog: &Progress
 }
 
 /// Inside test for broken meshes (holes, overlaps): majority vote of the X, Y and Z rays.
-fn vote_mask(m: &Mesh, g: &Grid) -> Vec<bool> {
-    let (x, y, z) = (parity_mask(m, g, 0), parity_mask(m, g, 1), parity_mask(m, g, 2));
-    (0..g.len()).map(|i| (x[i] as u8 + y[i] as u8 + z[i] as u8) >= 2).collect()
+fn vote_mask(m: &Mesh, g: &Grid, prog: &Progress) -> Result<Vec<bool>> {
+    let (x, y, z) = (parity_mask(m, g, 0, prog)?, parity_mask(m, g, 1, prog)?, parity_mask(m, g, 2, prog)?);
+    Ok((0..g.len()).map(|i| (x[i] as u8 + y[i] as u8 + z[i] as u8) >= 2).collect())
 }
 
 /// Unsigned distances (and closest points) to the triangles, everywhere in the grid.
@@ -375,7 +385,7 @@ fn distances(m: &Mesh, g: &Grid, prog: &Progress) -> Result<(Vec<Vec3>, Vec<f32>
 /// Exact signed distance to the mesh (negative inside).
 fn mesh_sdf(m: &Mesh, g: &Grid, prog: &Progress) -> Result<Field> {
     let (cp, d2) = distances(m, g, prog)?;
-    let inside = inside_mask(m, g);
+    let inside = inside_mask(m, g, prog)?;
     prog.set(1.0);
     let d = d2.iter().zip(inside).map(|(d, ins)| if ins { -d.sqrt() } else { d.sqrt() }).collect();
     Ok(Field { d, cp, shift: 0.0 })
@@ -576,13 +586,18 @@ pub fn auto_voxel(radius: f32, b: &Aabb) -> f32 {
     (radius / 5.0).max(b.size().max_element() / 350.0).max(0.02)
 }
 
-fn pick_voxel(b: &Aabb, pad: f32, wanted: f32, max_voxels: usize) -> f32 {
-    let size = b.size() + Vec3::splat(2.0 * pad);
-    let mut h = wanted.max(1e-3);
-    while (size.x / h + 2.0) * (size.y / h + 2.0) * (size.z / h + 2.0) > max_voxels as f32 {
+fn pick_voxel(b: &Aabb, pad: f32, wanted: f32, max_voxels: usize) -> Result<f32> {
+    let size = (b.size() + Vec3::splat(2.0 * pad)).max(Vec3::ZERO);
+    // NaN / infinite coordinates would never fit (and loop forever)
+    if b.is_empty() || !b.min.is_finite() || !b.max.is_finite() || !size.is_finite() || size.max_element() > 1e9 {
+        return Err(Error::Parse("the model's size is not a usable number".into()));
+    }
+    let mut h = if wanted.is_finite() { wanted.max(1e-3) } else { 1e-3 };
+    let max = max_voxels.max(4096) as f32;
+    while (size.x / h + 2.0) * (size.y / h + 2.0) * (size.z / h + 2.0) > max {
         h *= 1.1;
     }
-    h
+    Ok(h)
 }
 
 fn finish(mut out: Mesh, h: f32, simplify_after: bool, prog: &Progress) -> Result<Mesh> {
@@ -620,7 +635,7 @@ pub fn round_edges_with(m: &Mesh, opts: RoundOptions, prog: &Progress) -> Result
     let b = m.bounds();
     let wanted = if opts.voxel > 0.0 { opts.voxel } else { auto_voxel(r, &b) };
     let pad = r + wanted * 4.0;
-    let h = pick_voxel(&b, pad, wanted, opts.max_voxels);
+    let h = pick_voxel(&b, pad, wanted, opts.max_voxels)?;
     let g = Grid::new(&b, pad + 2.0 * h, h);
     let both = opts.mode == RoundMode::Both;
     // progress budget: sdf 0-.3, morphology .3-.75, meshing .75-.85, simplify .85-1
@@ -655,7 +670,7 @@ pub fn offset_with(m: &Mesh, distance: f32, voxel: f32, max_voxels: usize, prog:
     let b = m.bounds();
     let wanted = if voxel > 0.0 { voxel } else { auto_voxel(distance.abs(), &b) };
     let pad = distance.max(0.0) + wanted * 4.0;
-    let h = pick_voxel(&b, pad, wanted, max_voxels);
+    let h = pick_voxel(&b, pad, wanted, max_voxels)?;
     let g = Grid::new(&b, pad + 2.0 * h, h);
     prog.stage("Distance field");
     let mut f = mesh_sdf(m, &g, &prog.range(0.0, 0.6))?;
@@ -689,14 +704,14 @@ pub fn make_solid(m: &Mesh, voxel: f32, mode: SolidMode, adaptive: bool, max_vox
         SolidMode::Solid => 0.0,
     };
     let pad = extra + wanted * 4.0;
-    let h = pick_voxel(&b, pad, wanted, max_voxels);
+    let h = pick_voxel(&b, pad, wanted, max_voxels)?;
     let g = Grid::new(&b, pad + 2.0 * h, h);
     prog.stage("Distance field");
     let (cp, d2) = distances(m, &g, &prog.range(0.0, 0.55))?;
     prog.stage("Inside / outside");
     let d: Vec<f32> = match mode {
         SolidMode::Solid => {
-            let inside = vote_mask(m, &g);
+            let inside = vote_mask(m, &g, prog)?;
             d2.iter().zip(inside).map(|(d, ins)| if ins { -d.sqrt() } else { d.sqrt() }).collect()
         }
         SolidMode::Shell(t) => d2.iter().map(|d| d.sqrt() - (t * 0.5).max(h * 0.6)).collect(),
@@ -758,10 +773,13 @@ impl Rng {
     }
 }
 
-/// Points spread evenly over the surface, about `spacing` apart.
-fn surface_samples(m: &Mesh, spacing: f32, seed: u64) -> Vec<Vec3> {
+/// Points spread evenly over the surface, about `spacing` apart, and the spacing used
+/// (wider than asked on big parts, which would need more than 20 000 points).
+fn surface_samples(m: &Mesh, spacing: f32, seed: u64) -> (Vec<Vec3>, f32) {
+    const MAX: usize = 20_000;
     let area = m.surface_area() as f32;
-    let want = ((area / (spacing * spacing * 0.8)) as usize).clamp(4, 20_000);
+    let spacing = spacing.max((area / (MAX as f32 * 0.8)).sqrt()).max(1e-3);
+    let want = ((area / (spacing * spacing * 0.8)) as usize).clamp(4, MAX);
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     // area-weighted candidates, then keep those far enough from the ones already kept
     let mut cum = Vec::with_capacity(m.triangles.len());
@@ -807,7 +825,7 @@ fn surface_samples(m: &Mesh, spacing: f32, seed: u64) -> Vec<Vec3> {
             out.push(p);
         }
     }
-    out
+    (out, spacing)
 }
 
 /// Turn a solid into a decorative / lightweight pattern: wireframe struts, a Voronoi
@@ -818,7 +836,7 @@ pub fn pattern(m: &Mesh, o: PatternOptions, prog: &Progress) -> Result<(Mesh, f3
     let t = o.thickness.max(0.2);
     let wanted = if o.voxel > 0.0 { o.voxel } else { (t / 3.0).max(b.size().max_element() / 300.0).max(0.05) };
     let pad = t + wanted * 4.0;
-    let h = pick_voxel(&b, pad, wanted, o.max_voxels);
+    let h = pick_voxel(&b, pad, wanted, o.max_voxels)?;
     let g = Grid::new(&b, pad + 2.0 * h, h);
     let n = g.len();
     let big = 1e6f32;
@@ -866,7 +884,10 @@ pub fn pattern(m: &Mesh, o: PatternOptions, prog: &Progress) -> Result<(Mesh, f3
                 }
                 stamp(s.positions[*a as usize], s.positions[*bb as usize], r, &mut d);
             }
-            for p in &s.positions {
+            for (k, p) in s.positions.iter().enumerate() {
+                if k % 256 == 0 {
+                    prog.check()?;
+                }
                 stamp(*p, *p, node_r, &mut d);
             }
             d
@@ -877,8 +898,7 @@ pub fn pattern(m: &Mesh, o: PatternOptions, prog: &Progress) -> Result<(Mesh, f3
             let sd = f.d;
             if o.pattern == Pattern::Voronoi {
                 prog.stage("Voronoi cells");
-                let seeds = surface_samples(m, o.cell, o.seed);
-                let cs = o.cell;
+                let (seeds, cs) = surface_samples(m, o.cell, o.seed);
                 let key = |p: Vec3| ((p / cs).floor().as_ivec3()).to_array();
                 let mut sg: std::collections::HashMap<[i32; 3], Vec<Vec3>> = Default::default();
                 for s in &seeds {
@@ -902,21 +922,31 @@ pub fn pattern(m: &Mesh, o: PatternOptions, prog: &Progress) -> Result<(Mesh, f3
                             let p = g.pos(i, j, kk);
                             let k0 = key(p);
                             let (mut d1, mut d2) = (f32::MAX, f32::MAX);
-                            for dz in -1..=1 {
-                                for dy in -1..=1 {
-                                    for dx in -1..=1 {
-                                        if let Some(v) = sg.get(&[k0[0] + dx, k0[1] + dy, k0[2] + dz]) {
-                                            for q in v {
-                                                let dd = q.distance(p);
-                                                if dd < d1 {
-                                                    d2 = d1;
-                                                    d1 = dd;
-                                                } else if dd < d2 {
-                                                    d2 = dd;
+                            // the cells r around p's hold every seed within r × cs of it: widen
+                            // until the two nearest are surely among them
+                            for r in 0..=4i32 {
+                                for dz in -r..=r {
+                                    for dy in -r..=r {
+                                        for dx in -r..=r {
+                                            if dx.abs().max(dy.abs()).max(dz.abs()) != r {
+                                                continue;
+                                            }
+                                            if let Some(v) = sg.get(&[k0[0] + dx, k0[1] + dy, k0[2] + dz]) {
+                                                for q in v {
+                                                    let dd = q.distance(p);
+                                                    if dd < d1 {
+                                                        d2 = d1;
+                                                        d1 = dd;
+                                                    } else if dd < d2 {
+                                                        d2 = dd;
+                                                    }
                                                 }
                                             }
                                         }
                                     }
+                                }
+                                if r >= 1 && d2 <= r as f32 * cs {
+                                    break;
                                 }
                             }
                             let border = if d2 == f32::MAX { big } else { (d2 - d1) * 0.5 };
@@ -991,6 +1021,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn bad_bounds_are_an_error() {
+        let mut m = cuboid(Vec3::splat(10.0));
+        // (a NaN vertex drops out of the bounds; it just has to finish)
+        m.positions[0].x = f32::NAN;
+        let _ = offset(&m, 1.0, 0.0, 1_000_000);
+        m.positions[0].x = f32::INFINITY;
+        assert!(offset(&m, 1.0, 0.0, 1_000_000).is_err());
+        assert!(pick_voxel(&Aabb::EMPTY, 1.0, 1.0, 1000).is_err());
+        // a voxel budget of 0 still ends
+        let b = cuboid(Vec3::splat(10.0)).bounds();
+        assert!(pick_voxel(&b, 1.0, 0.1, 0).unwrap() > 0.1);
+    }
+
+    #[test]
+    fn voronoi_seeds_cover_big_parts() {
+        // far more area than 20 000 seeds can cover at the asked cell size: the seeds
+        // spread out, and every surface voxel still finds two of them
+        let m = cuboid(Vec3::splat(400.0));
+        let (seeds, cs) = surface_samples(&m, 2.0, 1);
+        assert!(seeds.len() <= 20_000 && cs > 2.0);
+        assert!(seeds.len() > 10_000, "{}", seeds.len());
+        let (seeds, cs) = surface_samples(&cuboid(Vec3::splat(20.0)), 2.0, 1);
+        assert_eq!(cs, 2.0);
+        assert!(seeds.len() > 100);
     }
 
     #[test]

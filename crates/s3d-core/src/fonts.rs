@@ -51,7 +51,7 @@ impl FontLibrary {
                 Some(FontEntry { label, family, id: Some(f.id) })
             })
             .collect();
-        entries.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
+        entries.sort_by_key(|a| a.label.to_lowercase());
         entries.dedup_by(|a, b| a.label == b.label);
         let builtin = builtin.map(|(n, d)| (n.to_string(), Arc::new(d.to_vec())));
         if let Some((n, _)) = &builtin {

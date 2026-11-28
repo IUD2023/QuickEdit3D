@@ -2,7 +2,7 @@
 //! flattened, sorted into outer contours and holes by nesting depth, triangulated
 //! with earcut and extruded. Overlapping contours (variable fonts) are unioned.
 
-use crate::csg::{boolean_many, BoolOp};
+use crate::csg::{boolean, BoolOp};
 use crate::mesh::Mesh;
 use crate::{Error, Result};
 use glam::{Vec2, Vec3};
@@ -197,38 +197,88 @@ struct Region {
 /// Sort contours into regions by nesting depth (even = outer, odd = hole).
 fn regions(contours: Vec<Vec<Vec2>>) -> Vec<Region> {
     let n = contours.len();
+    if n == 0 {
+        return vec![];
+    }
     let areas: Vec<f32> = contours.iter().map(|c| signed_area(c).abs()).collect();
+    let boxes: Vec<(Vec2, Vec2)> =
+        contours.iter().map(|c| c.iter().fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(lo, hi), p| (lo.min(*p), hi.max(*p)))).collect();
+    let in_box = |p: Vec2, i: usize| p.cmpge(boxes[i].0).all() && p.cmple(boxes[i].1).all();
     let contains = |i: usize, j: usize| -> bool {
         // does contour i contain contour j? (test a few points of j)
-        i != j && areas[i] > areas[j] && contours[j].iter().take(3).all(|p| point_in_polygon(*p, &contours[i]))
+        i != j
+            && areas[i] > areas[j]
+            && contours[j].iter().take(3).all(|p| in_box(*p, i))
+            && contours[j].iter().take(3).all(|p| point_in_polygon(*p, &contours[i]))
     };
-    let depth: Vec<usize> = (0..n).map(|j| (0..n).filter(|&i| contains(i, j)).count()).collect();
-    let mut out: Vec<(usize, Region)> = vec![];
+    // a grid of the contours' boxes: whatever contains j has j's first point in its box,
+    // so only the contours listed in that point's cell need the full test
+    let (lo, hi) = boxes.iter().fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(lo, hi), b| (lo.min(b.0), hi.max(b.1)));
+    let g = ((n as f32).sqrt().ceil() as usize).clamp(1, 256);
+    let cell = ((hi - lo) / g as f32).max(Vec2::splat(1e-6));
+    let cell_of = |p: Vec2| {
+        let c = ((p - lo) / cell).floor();
+        (c.x.clamp(0.0, (g - 1) as f32) as usize, c.y.clamp(0.0, (g - 1) as f32) as usize)
+    };
+    let mut grid: Vec<Vec<u32>> = vec![vec![]; g * g];
+    for (i, b) in boxes.iter().enumerate() {
+        let ((x0, y0), (x1, y1)) = (cell_of(b.0), cell_of(b.1));
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                grid[x + g * y].push(i as u32);
+            }
+        }
+    }
+    let containers: Vec<Vec<usize>> = (0..n)
+        .map(|j| {
+            let (x, y) = cell_of(contours[j][0]);
+            grid[x + g * y].iter().map(|&i| i as usize).filter(|&i| contains(i, j)).collect()
+        })
+        .collect();
+    let depth: Vec<usize> = containers.iter().map(|c| c.len()).collect();
+    let mut out: Vec<Region> = vec![];
+    let mut region_of = vec![usize::MAX; n];
     for i in 0..n {
-        if depth[i] % 2 == 0 {
+        if depth[i].is_multiple_of(2) {
             let mut c = contours[i].clone();
             if signed_area(&c) < 0.0 {
                 c.reverse();
             }
-            out.push((i, Region { outer: c, holes: vec![] }));
+            region_of[i] = out.len();
+            out.push(Region { outer: c, holes: vec![] });
         }
     }
     for j in 0..n {
         if depth[j] % 2 == 1 {
             // parent = smallest containing contour one level up
-            let parent = (0..n).filter(|&i| depth[i] + 1 == depth[j] && contains(i, j)).min_by(|&a, &b| areas[a].total_cmp(&areas[b]));
+            let parent = containers[j].iter().copied().filter(|&i| depth[i] + 1 == depth[j]).min_by(|&a, &b| areas[a].total_cmp(&areas[b]));
             if let Some(pi) = parent {
-                if let Some((_, r)) = out.iter_mut().find(|(i, _)| *i == pi) {
-                    let mut h = contours[j].clone();
-                    if signed_area(&h) > 0.0 {
-                        h.reverse();
-                    }
-                    r.holes.push(h);
+                let mut h = contours[j].clone();
+                if signed_area(&h) > 0.0 {
+                    h.reverse();
                 }
+                out[region_of[pi]].holes.push(h);
             }
         }
     }
-    out.into_iter().map(|(_, r)| r).collect()
+    out
+}
+
+/// Union of many solids, pairwise in a balanced tree (each boolean stays small, instead
+/// of one growing result meeting every piece in turn).
+fn union_all(mut solids: Vec<Mesh>) -> Result<Mesh> {
+    while solids.len() > 1 {
+        let mut next = Vec::with_capacity(solids.len().div_ceil(2));
+        let mut it = solids.into_iter();
+        while let Some(a) = it.next() {
+            next.push(match it.next() {
+                Some(b) => boolean(&a, &b, BoolOp::Union)?,
+                None => a,
+            });
+        }
+        solids = next;
+    }
+    Ok(solids.pop().unwrap_or_default())
 }
 
 /// Extrude one region from z=0 to z=depth into a closed solid.
@@ -249,7 +299,7 @@ fn extrude(r: &Region, depth: f32, soup: &mut Vec<[Vec3; 3]>) -> Result<()> {
     }
     let tris = earcutr::earcut(&flat, &holes_idx, 2).map_err(|e| Error::Parse(format!("text triangulation failed: {e:?}")))?;
     let mut edges: std::collections::HashMap<(usize, usize), (usize, usize, u32)> = Default::default();
-    for t in tris.chunks_exact(3) {
+    for t in tris.as_chunks::<3>().0 {
         let (i, mut j, mut k) = (t[0], t[1], t[2]);
         if (pts[j] - pts[i]).perp_dot(pts[k] - pts[i]) < 0.0 {
             std::mem::swap(&mut j, &mut k);
@@ -300,11 +350,7 @@ pub fn extrude_contours(contours: Vec<Vec<Vec2>>, depth: f32) -> Result<Mesh> {
         extrude(r, depth, &mut soup)?;
         solids.push(Mesh::from_soup(&soup));
     }
-    if solids.is_empty() {
-        return Ok(Mesh::default());
-    }
-    let first = solids.remove(0);
-    boolean_many(&first, &solids, BoolOp::Union)
+    union_all(solids)
 }
 
 /// Build the text as a closed mesh lying on the XY plane (reading along +X, up = +Y),
@@ -377,7 +423,7 @@ pub fn text_mesh(font: &[u8], face_index: u32, opts: &TextOptions) -> Result<Mes
         }
     }
     let depth = opts.depth.max(0.01);
-    let union_all = || -> Result<Mesh> {
+    let union_regions = || -> Result<Mesh> {
         // union every region separately: handles overlapping / touching contours
         let mut solids = vec![];
         for r in pieces.iter().flatten() {
@@ -385,14 +431,10 @@ pub fn text_mesh(font: &[u8], face_index: u32, opts: &TextOptions) -> Result<Mes
             extrude(r, depth, &mut soup)?;
             solids.push(Mesh::from_soup(&soup));
         }
-        if solids.is_empty() {
-            return Ok(Mesh::default());
-        }
-        let first = solids.remove(0);
-        boolean_many(&first, &solids, BoolOp::Union)
+        union_all(solids)
     };
     let mut mesh = if overlapping {
-        union_all()?
+        union_regions()?
     } else {
         let mut soup = vec![];
         for r in pieces.iter().flatten() {
@@ -402,7 +444,7 @@ pub fn text_mesh(font: &[u8], face_index: u32, opts: &TextOptions) -> Result<Mes
         if crate::analysis::analyze(&m).is_watertight() {
             m
         } else {
-            union_all().unwrap_or(m) // touching contours (pixel fonts) etc.
+            union_regions().unwrap_or(m) // touching contours (pixel fonts) etc.
         }
     };
     if mesh.is_empty() {
@@ -452,6 +494,41 @@ mod tests {
         let Some(font) = test_font() else { return };
         let m = text_mesh(&font, 0, &TextOptions { text: "H".into(), size: 12.0, ..Default::default() }).unwrap();
         assert!((m.bounds().size().y - 12.0).abs() < 0.05, "{}", m.bounds().size().y);
+    }
+
+    #[test]
+    fn many_nested_contours() {
+        // a frame around a 60 × 60 grid of rings (square with a square hole): every ring's
+        // hole lands in its own ring, the rings in the frame's hole
+        let sq = |c: Vec2, h: f32| vec![c + Vec2::new(-h, -h), c + Vec2::new(h, -h), c + Vec2::new(h, h), c + Vec2::new(-h, h)];
+        let mut cs = vec![sq(Vec2::splat(30.0), 32.0), sq(Vec2::splat(30.0), 31.0)];
+        for i in 0..60 {
+            for j in 0..60 {
+                let c = Vec2::new(i as f32 + 0.5, j as f32 + 0.5);
+                cs.push(sq(c, 0.4));
+                cs.push(sq(c, 0.2));
+            }
+        }
+        let rs = regions(cs);
+        assert_eq!(rs.len(), 1 + 3600);
+        assert!(rs.iter().all(|r| r.holes.len() == 1));
+        let m = extrude_contours(vec![sq(Vec2::ZERO, 2.0), sq(Vec2::ZERO, 1.0), sq(Vec2::new(10.0, 0.0), 1.0)], 1.0).unwrap();
+        assert!(analyze(&m).is_watertight());
+        assert!((m.volume() - 16.0).abs() < 1e-3, "{}", m.volume());
+    }
+
+    #[test]
+    fn union_tree_joins_overlaps() {
+        let boxes: Vec<Mesh> = (0..9)
+            .map(|i| {
+                let mut b = crate::primitives::cuboid(Vec3::splat(2.0));
+                b.translate(Vec3::X * i as f32 * 1.5);
+                b
+            })
+            .collect();
+        let u = union_all(boxes).unwrap();
+        assert!(analyze(&u).is_watertight());
+        assert!((u.volume() - (2.0 * 2.0 * (8.0 * 1.5 + 2.0))).abs() < 1e-3, "{}", u.volume());
     }
 }
 

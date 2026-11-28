@@ -59,10 +59,10 @@ fn smallest_eigvec(m: Mat3) -> Vec3 {
         }
         let th = 0.5 * (2.0 * a[p][q]).atan2(a[q][q] - a[p][p]);
         let (s, c) = th.sin_cos();
-        for k in 0..3 {
-            let (akp, akq) = (a[k][p], a[k][q]);
-            a[k][p] = c * akp - s * akq;
-            a[k][q] = s * akp + c * akq;
+        for row in a.iter_mut() {
+            let (akp, akq) = (row[p], row[q]);
+            row[p] = c * akp - s * akq;
+            row[q] = s * akp + c * akq;
         }
         for k in 0..3 {
             let (apk, aqk) = (a[p][k], a[q][k]);
@@ -139,9 +139,13 @@ pub fn circle_at(m: &Mesh, tri: usize) -> Option<Circle> {
     if !r.is_finite() || err > r * 0.08 + 0.02 {
         return None;
     }
-    // the normals must cover a real arc (not a nearly flat patch)
+    // the normals must cover a real arc (not a nearly flat patch): the widest pair, found
+    // by two sweeps (from any normal to the farthest, then from that to its farthest;
+    // exact for normals along an arc, linear on dense scans)
     let ns: Vec<Vec3> = tris.iter().map(|&i| m.face_normal(i)).collect();
-    let spread = ns.iter().map(|a| ns.iter().map(|b| a.dot(*b)).fold(1.0f32, f32::min)).fold(1.0f32, f32::min);
+    let farthest = |a: Vec3| ns.iter().copied().min_by(|x, y| a.dot(*x).total_cmp(&a.dot(*y))).unwrap_or(a);
+    let end = farthest(ns[0]);
+    let spread = end.dot(farthest(end)).min(1.0);
     if spread > 0.98 {
         return None;
     }
@@ -175,6 +179,12 @@ mod tests {
         assert!(circ.axis.z.abs() > 0.999, "{:?}", circ.axis);
         assert!((circ.radius - 6.0).abs() < 0.1, "{}", circ.radius);
         assert!(circ.center.truncate().length() < 0.05);
+
+        // a dense (scan-like) cylinder: tens of thousands of wall faces, still quick
+        let c = frustum(6.0, 6.0, 10.0, 30_000);
+        let side = (0..c.triangles.len()).find(|&i| c.face_normal(i).z.abs() < 0.1).unwrap();
+        let circ = circle_at(&c, side).unwrap();
+        assert!((circ.radius - 6.0).abs() < 0.01, "{}", circ.radius);
     }
 
     #[test]

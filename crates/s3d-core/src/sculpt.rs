@@ -138,17 +138,18 @@ impl Sculpt {
         let mut near_tris = vec![];
         self.bvh.tris_near(c, reach, &mut near_tris);
         let mut any = false;
-        let mut sel = vec![false; self.mesh.triangles.len()];
-        for i in near_tris {
+        near_tris.retain(|&i| {
             let [a, b, cc] = self.mesh.tri(i);
             let near = crate::paint::closest_on_triangle(c, a, b, cc).distance(c) < reach;
-            if near {
-                sel[i] = true;
-                any |= a.distance(b) > max_edge || b.distance(cc) > max_edge || cc.distance(a) > max_edge;
-            }
-        }
+            any |= near && (a.distance(b) > max_edge || b.distance(cc) > max_edge || cc.distance(a) > max_edge);
+            near
+        });
         if !any || self.mesh.triangles.len() >= budget {
             return false;
+        }
+        let mut sel = vec![false; self.mesh.triangles.len()];
+        for i in near_tris {
+            sel[i] = true;
         }
         let (m, _) = refine_where(&self.mesh, &sel, max_edge, budget);
         self.mesh = m;
