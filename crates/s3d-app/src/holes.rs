@@ -11,6 +11,8 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
 type CutResult = Vec<(ObjectId, u64, Option<Mesh>)>;
+/// A solid to cut: (id, name, colour, world mesh, the holes' world meshes).
+type HoleJob = (ObjectId, String, [u8; 4], Mesh, Vec<Mesh>);
 
 #[derive(Default)]
 pub struct HoleCache {
@@ -171,7 +173,7 @@ impl App {
                 remove_holes.push(h);
             }
         }
-        let jobs: Vec<(ObjectId, String, [u8; 4], Mesh, Vec<Mesh>)> = work
+        let jobs: Vec<HoleJob> = work
             .iter()
             .filter_map(|(s, hs)| {
                 let so = self.scene.get(*s)?;

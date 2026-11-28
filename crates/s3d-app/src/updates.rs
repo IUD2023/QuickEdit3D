@@ -75,27 +75,26 @@ fn fetch() -> Check {
     }
     Check::Newer(Release {
         version: tag.trim_start_matches(['v', 'V']).to_string(),
-        url: json["html_url"].as_str().map(str::to_string).unwrap_or_else(|| format!("https://github.com/{REPO}/releases/latest")),
+        url: release_url(json["html_url"].as_str()),
         notes: json["body"].as_str().unwrap_or_default().to_string(),
     })
 }
 
-/// Open a web page in the browser.
+/// The release page to open: GitHub's answer only if it really is a page on GitHub
+/// (it is handed to the system to open), else the project's releases.
+fn release_url(answer: Option<&str>) -> String {
+    match answer {
+        Some(u) if u.starts_with("https://github.com/") && !u.chars().any(|c| c.is_whitespace() || c.is_control()) => u.to_string(),
+        _ => format!("https://github.com/{REPO}/releases/latest"),
+    }
+}
+
+/// Open a web page in the browser (GitHub pages only).
 pub fn open_url(url: &str) -> std::io::Result<()> {
-    let mut cmd = if cfg!(windows) {
-        let mut c = std::process::Command::new("explorer");
-        c.arg(url);
-        c
-    } else if cfg!(target_os = "macos") {
-        let mut c = std::process::Command::new("open");
-        c.arg(url);
-        c
-    } else {
-        let mut c = std::process::Command::new("xdg-open");
-        c.arg(url);
-        c
-    };
-    cmd.spawn().map(|_| ())
+    if !url.starts_with("https://github.com/") {
+        return Err(std::io::Error::other("not a GitHub page"));
+    }
+    crate::slicers::shell_open(url.as_ref())
 }
 
 /// Release notes as plain lines for a small window (true = a heading): no markdown marks,
@@ -125,7 +124,13 @@ fn summary(notes: &str, max_lines: usize) -> Vec<(String, bool)> {
 impl App {
     /// Look for a newer release in the background. `manual`: asked for, so say what was found.
     pub fn check_updates(&mut self, manual: bool) {
-        if self.updates.pending.is_some() {
+        if let Some((_, m)) = &mut self.updates.pending {
+            // the start-up check is under way: report its answer
+            let upgrade = manual && !*m;
+            *m |= manual;
+            if upgrade {
+                self.note("Checking for updates…");
+            }
             return;
         }
         let (tx, rx) = channel();
@@ -265,5 +270,17 @@ mod tests {
         let s = summary(notes, 10);
         let lines: Vec<(&str, bool)> = s.iter().map(|(l, h)| (l.as_str(), *h)).collect();
         assert_eq!(lines, vec![("Intro line.", false), ("What's new", true), ("•  Bold thing with code", false)]);
+    }
+
+    #[test]
+    fn only_github_pages_are_opened() {
+        let fallback = format!("https://github.com/{REPO}/releases/latest");
+        let ok = "https://github.com/p3tr0s/Simply3D/releases/tag/v0.5.0";
+        assert_eq!(release_url(Some(ok)), ok);
+        assert_eq!(release_url(None), fallback);
+        assert_eq!(release_url(Some("file:///C:/Windows/System32/calc.exe")), fallback);
+        assert_eq!(release_url(Some("https://github.com.evil.example/x")), fallback);
+        assert_eq!(release_url(Some("https://github.com/x y")), fallback);
+        assert!(open_url("C:\\Windows\\notepad.exe").is_err());
     }
 }

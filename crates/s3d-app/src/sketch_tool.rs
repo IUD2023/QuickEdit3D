@@ -763,14 +763,14 @@ impl App {
             (_, SketchOp::Cut) => "Cut",
         };
         let target = self.sketch.plane.and_then(|p| p.target).and_then(|t| self.scene.get(t)).cloned();
-        match (r.op, target) {
+        let started = match (r.op, target) {
             (SketchOp::New, _) => {
                 let name = self.scene.unique_name(if r.make == Make::Revolve { "Revolved" } else { "Extrusion" });
                 let color = s3d_core::scene::PALETTE[self.scene.objects.len() % s3d_core::scene::PALETTE.len()];
                 self.spawn_job(ctx, format!("{label}…"), move |_| match r.body() {
                     Ok(m) => JobOutput::Replace { label: label.into(), remove: vec![], add: vec![(name, m, color)], message: format!("{label}: done") },
                     Err(e) => JobOutput::Error(format!("{label}: {e}")),
-                });
+                })
             }
             (op, Some(obj)) => {
                 if obj.locked {
@@ -790,14 +790,15 @@ impl App {
                         Ok(m) => JobOutput::Replace { label: label.into(), remove: vec![id], add: vec![(name, m, color)], message: format!("{label}: done") },
                         Err(e) => JobOutput::Error(format!("{label} failed: {e}")),
                     }
-                });
+                })
             }
             (_, None) => {
                 self.error("Sketch: the object it was drawn on is gone");
                 return;
             }
-        }
-        if self.job.is_some() {
+        };
+        // refused (another job running): the sketch stays open as it is
+        if started {
             // kept so it can be brought back (Sketch ▸ Last sketch)
             if let Some(p) = self.sketch.plane {
                 self.sketch.last = Some((p, std::mem::take(&mut self.sketch.items)));

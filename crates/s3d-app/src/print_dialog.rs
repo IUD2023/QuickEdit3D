@@ -69,7 +69,7 @@ impl App {
         // holes are cut in: every slicer understands that
         let opts = io::SaveOptions { cut_holes: true, thumbnail: true };
         self.settings.slicer = slicer.name.clone();
-        self.spawn_job(ctx, format!("Preparing for {}…", slicer.name), move |_p| match io::save_with(&path, &objs, opts) {
+        self.spawn_write(ctx, format!("Preparing for {}…", slicer.name), move |_p| match io::save_with(&path, &objs, opts) {
             Ok(()) => JobOutput::Exported { path, slicer: Some(slicer) },
             Err(e) => JobOutput::Error(format!("Couldn't prepare the file: {e}")),
         });
@@ -78,13 +78,21 @@ impl App {
     /// "Save file…" with a chosen format.
     pub fn export_dialog(&mut self, ctx: &egui::Context, ext: &str) {
         let only_selected = self.settings.print_selection && !self.selection.is_empty();
-        let default = self.current_file.as_ref().and_then(|p| p.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "model".into());
+        // a print file, not the project: its own name so it doesn't replace the project
+        let suffix = if only_selected {
+            "-selection"
+        } else if ext == "3mf" {
+            "-print"
+        } else {
+            ""
+        };
+        let default = self.default_file_name(suffix);
         let (label, _, _) = FORMATS.iter().find(|f| f.1 == ext).copied().unwrap_or(FORMATS[0]);
         let Some(path) = rfd::FileDialog::new().add_filter(label, &[ext]).set_file_name(format!("{default}.{ext}")).save_file() else {
             return;
         };
         let path = if path.extension().is_none() { path.with_extension(ext) } else { path };
-        self.save_to(ctx, path, only_selected);
+        self.save_to(ctx, path, only_selected, false);
     }
 }
 

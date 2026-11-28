@@ -4,6 +4,7 @@
 use crate::app::{App, DragMode, Tool};
 use egui::{Event, Key};
 use glam::Vec3;
+use s3d_core::{ObjectId, Transform};
 use std::time::{Duration, Instant};
 
 /// Parse what was typed into a move: one number goes along `dir` (snapped to its main
@@ -17,6 +18,11 @@ pub fn parse_typed(s: &str, dir: Vec3, vertical: bool) -> Option<Vec3> {
         [x, y, z] => Some(Vec3::new(x, y, z)),
         _ => None,
     }
+}
+
+/// Whether any object's placement differs from where the drag started.
+fn moved(start: &[(ObjectId, Transform)], now: &[(ObjectId, Transform)]) -> bool {
+    now.iter().any(|(id, t)| start.iter().find(|s| s.0 == *id).is_none_or(|s| s.1 != *t))
 }
 
 /// The world X or Y axis closest to a horizontal direction (X when there's none).
@@ -105,6 +111,7 @@ impl App {
             if !self.move_typed.is_empty() {
                 self.apply_typed_move();
             }
+            self.commit_drag_move();
             if let Some(l) = self.drag_label.take() {
                 self.note(format!("Moved {}", l.replace('|', "")));
             }
@@ -136,6 +143,27 @@ impl App {
         };
         self.drag_label =
             Some(format!("{}| mm{along}  (ΔX {:+.*}  ΔY {:+.*}  ΔZ {:+.*})", self.move_typed, dec, delta.x, dec, delta.y, dec, delta.z));
+    }
+
+    /// A drag-move is done: one undo step, if anything actually moved.
+    pub fn commit_drag_move(&mut self) {
+        let DragMode::Move { start, .. } = self.drag.clone() else { return };
+        let now: Vec<_> = start.iter().filter_map(|(id, _)| self.scene.get(*id).map(|o| (*id, o.transform))).collect();
+        if !moved(&start, &now) {
+            return;
+        }
+        // the step must hold the scene from before the drag
+        for (id, t0) in &start {
+            if let Some(ob) = self.scene.get_mut(*id) {
+                ob.transform = *t0;
+            }
+        }
+        self.checkpoint("Move");
+        for (id, t) in now {
+            if let Some(ob) = self.scene.get_mut(id) {
+                ob.transform = t;
+            }
+        }
     }
 
     /// Esc while dragging: put everything back.
@@ -228,5 +256,14 @@ mod tests {
         assert_eq!(parse_typed("7.5", Vec3::X, true), Some(Vec3::Z * 7.5));
         assert_eq!(parse_typed("", Vec3::X, false), None);
         assert_eq!(parse_typed("1-", Vec3::X, false), None);
+    }
+
+    #[test]
+    fn drag_without_movement_is_no_step() {
+        let t0 = Transform::default();
+        let t1 = Transform { translation: Vec3::X, ..t0 };
+        assert!(!moved(&[(1, t0), (2, t1)], &[(1, t0), (2, t1)]));
+        assert!(moved(&[(1, t0), (2, t1)], &[(1, t0), (2, t0)]));
+        assert!(!moved(&[(1, t0)], &[]));
     }
 }

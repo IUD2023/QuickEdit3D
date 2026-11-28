@@ -67,8 +67,34 @@ struct GpuMesh {
     /// Whether `cbuf` has one entry per triangle corner (painted layout).
     painted: bool,
     smooth: bool,
+    /// What it was built for: the mesh was painted / wireframe was asked for (the buffers
+    /// may show less when they'd be bigger than the GPU allows).
+    src_painted: bool,
+    wire: bool,
     /// In-place updates received: (stroke tag, count). (0, 0) = none / not trustworthy.
     live: (u64, u64),
+}
+
+/// What was left out of a mesh's display because the GPU's buffers are too small for it
+/// (bits, see the constants below); the app reads and resets it to tell the user.
+pub static OVERSIZE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+pub const OVERSIZE_PAINT: u8 = 1;
+pub const OVERSIZE_WIRE: u8 = 2;
+pub const OVERSIZE_MESH: u8 = 4;
+
+fn oversize(bit: u8) {
+    OVERSIZE.fetch_or(bit, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Which buffer layout a mesh of this size can use when no buffer may exceed `max` bytes:
+/// (painted layout, smooth layout, shown at all).
+pub fn display_layout(tris: u64, positions: u64, smooth_vertices: Option<u64>, painted: bool, max: u64) -> (bool, bool, bool) {
+    let corners = tris * 3;
+    // 12 bytes per position (the largest per-vertex buffer), 4 per index
+    let painted = painted && corners * 12 <= max;
+    let smooth = smooth_vertices.is_some_and(|v| v * 12 <= max && corners * 4 <= max);
+    let flat = positions * 12 <= max && corners * 4 <= max;
+    (painted, smooth, painted || smooth || flat)
 }
 
 /// Vertices that moved since the last frame (sculpting a big mesh): written straight into
@@ -124,6 +150,61 @@ fn pack_normal(n: Vec3) -> [i16; 4] {
 impl GpuMesh {
     fn new(device: &wgpu::Device, h: &MeshHandle, style: MeshStyle) -> GpuMesh {
         let m = &h.mesh;
+        // a buffer over the device's limit is a wgpu panic: show less instead
+        let max = device.limits().max_buffer_size;
+        let shading = style.smooth.then(|| h.shading());
+        let (painted, smooth, shown) = display_layout(
+            m.triangles.len() as u64,
+            m.positions.len() as u64,
+            shading.as_ref().map(|sh| sh.vertex.len() as u64),
+            m.is_painted(),
+            max,
+        );
+        if m.is_painted() && !painted {
+            oversize(OVERSIZE_PAINT);
+        }
+        if !shown {
+            oversize(OVERSIZE_MESH);
+            return GpuMesh::empty(device, h, style);
+        }
+        Self::build(device, h, style, painted, shading.filter(|_| smooth), max)
+    }
+
+    /// Nothing to draw (too big for this GPU).
+    fn empty(device: &wgpu::Device, h: &MeshHandle, style: MeshStyle) -> GpuMesh {
+        let buf = |label: &str| {
+            device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(label),
+                size: 16,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        };
+        GpuMesh {
+            vbuf: buf("mesh vb"),
+            cbuf: buf("mesh paint"),
+            nbuf: buf("mesh normals"),
+            ibuf: None,
+            count: 0,
+            edges: None,
+            rev: h.paint_rev,
+            painted: false,
+            smooth: false,
+            src_painted: h.mesh.is_painted(),
+            wire: style.wireframe,
+            live: (0, 0),
+        }
+    }
+
+    fn build(
+        device: &wgpu::Device,
+        h: &MeshHandle,
+        style: MeshStyle,
+        painted: bool,
+        shading: Option<std::sync::Arc<s3d_core::normals::Shading>>,
+        max: u64,
+    ) -> GpuMesh {
+        let m = &h.mesh;
         let init = |label: &str, contents: &[u8], usage: wgpu::BufferUsages| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents, usage })
         };
@@ -136,8 +217,7 @@ impl GpuMesh {
             })
         };
         let vertex = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST;
-        let painted = m.is_painted();
-        let shading = style.smooth.then(|| h.shading());
+        let smooth = shading.is_some();
         // vertex in the buffers for each triangle corner
         let corner_vertex: Box<dyn Fn(usize) -> u32> = match (&shading, painted) {
             (_, true) => Box::new(|c: usize| c as u32),
@@ -147,7 +227,7 @@ impl GpuMesh {
             }
             (None, false) => Box::new(|c: usize| m.triangles[c / 3][c % 3]),
         };
-        let edges = style.wireframe.then(|| {
+        let edges = style.wireframe.then(|| -> Option<(wgpu::Buffer, u32)> {
             let mut e: Vec<(u32, u32, u32, u32)> = Vec::with_capacity(m.triangles.len() * 3);
             for (f, t) in m.triangles.iter().enumerate() {
                 for k in 0..3 {
@@ -158,9 +238,14 @@ impl GpuMesh {
             }
             e.sort_unstable_by_key(|x| (x.0, x.1));
             e.dedup_by_key(|x| (x.0, x.1));
+            if e.len() as u64 * 8 > max {
+                oversize(OVERSIZE_WIRE);
+                return None;
+            }
             let idx: Vec<u32> = e.iter().flat_map(|x| [x.2, x.3]).collect();
-            (init("mesh edges", bytemuck::cast_slice(&idx), wgpu::BufferUsages::INDEX), idx.len() as u32)
-        });
+            Some((init("mesh edges", bytemuck::cast_slice(&idx), wgpu::BufferUsages::INDEX), idx.len() as u32))
+        }).flatten();
+        let (src_painted, wire) = (m.is_painted(), style.wireframe);
         if painted {
             let pos: Vec<glam::Vec3> = m.triangles.iter().flat_map(|t| t.map(|i| m.positions[i as usize])).collect();
             let nbuf = match &shading {
@@ -179,7 +264,9 @@ impl GpuMesh {
                 edges,
                 rev: h.paint_rev,
                 painted,
-                smooth: style.smooth,
+                smooth,
+                src_painted,
+                wire,
                 live: (0, 0),
             }
         } else if let Some(sh) = &shading {
@@ -194,7 +281,9 @@ impl GpuMesh {
                 edges,
                 rev: h.paint_rev,
                 painted,
-                smooth: style.smooth,
+                smooth,
+                src_painted,
+                wire,
                 live: (0, 0),
             }
         } else {
@@ -207,7 +296,9 @@ impl GpuMesh {
                 edges,
                 rev: h.paint_rev,
                 painted,
-                smooth: style.smooth,
+                smooth,
+                src_painted,
+                wire,
                 live: (0, 0),
             }
         }
@@ -240,6 +331,9 @@ impl GpuMesh {
     }
 
     fn apply_live(&mut self, queue: &wgpu::Queue, d: &LiveDelta) {
+        if self.count == 0 {
+            return; // not shown (too big): nothing to write into
+        }
         // the first update of a stroke starts from what's shown; later ones must follow on
         if d.seq != 1 && self.live != (d.tag, d.seq - 1) {
             self.live = (0, 0);
@@ -290,6 +384,9 @@ impl GpuMesh {
     }
 
     fn draw(&self, pass: &mut wgpu::RenderPass<'static>) {
+        if self.count == 0 {
+            return;
+        }
         pass.set_vertex_buffer(0, self.vbuf.slice(..));
         pass.set_vertex_buffer(1, self.cbuf.slice(..));
         pass.set_vertex_buffer(2, self.nbuf.slice(..));
@@ -661,7 +758,7 @@ impl egui_wgpu::CallbackTrait for ViewportFrame {
                 }
             }
             match r.meshes.get_mut(&it.mesh.id) {
-                Some(g) if g.painted == painted && (g.edges.is_some() || !style.wireframe) => g.update_paint(queue, &it.mesh),
+                Some(g) if g.src_painted == painted && (g.wire || !style.wireframe) => g.update_paint(queue, &it.mesh),
                 _ => {
                     r.meshes.insert(it.mesh.id, GpuMesh::new(device, &it.mesh, style));
                 }
@@ -745,5 +842,24 @@ impl egui_wgpu::CallbackTrait for ViewportFrame {
             }
         }
         draw_lines(pass, &r.overlay_pipeline, &r.line_ranges[2]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn big_meshes_fall_back_instead_of_overflowing() {
+        const MIB: u64 = 1 << 20;
+        let max = 256 * MIB;
+        // small: everything as asked
+        assert_eq!(display_layout(1000, 600, Some(700), true, max), (true, true, true));
+        // ~7.5M painted triangles: 270 MB of corner positions — paint dropped, still shown
+        let tris = 7_500_000;
+        assert_eq!(display_layout(tris, tris / 2, Some(tris / 2), true, max), (false, true, true));
+        assert_eq!(display_layout(tris, tris / 2, None, true, max), (false, false, true));
+        // too big for any layout: not shown
+        assert_eq!(display_layout(30_000_000, 15_000_000, None, false, max), (false, false, false));
     }
 }

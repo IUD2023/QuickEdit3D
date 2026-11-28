@@ -20,7 +20,9 @@ pub struct Slicer {
 }
 
 /// (name, program file names on Windows, commands on Linux, Flatpak ids)
-const KNOWN: &[(&str, &[&str], &[&str], &[&str])] = &[
+type KnownSlicer = (&'static str, &'static [&'static str], &'static [&'static str], &'static [&'static str]);
+
+const KNOWN: &[KnownSlicer] = &[
     ("Bambu Studio", &["bambu-studio.exe"], &["bambu-studio", "BambuStudio"], &["com.bambulab.BambuStudio"]),
     ("OrcaSlicer", &["orca-slicer.exe"], &["orca-slicer", "OrcaSlicer"], &["io.github.softfever.OrcaSlicer", "io.github.orcaslicer.OrcaSlicer"]),
     ("ElegooSlicer", &["elegoo-slicer.exe", "ElegooSlicer.exe"], &["elegoo-slicer", "ElegooSlicer"], &[]),
@@ -103,23 +105,45 @@ pub fn open(s: &Slicer, file: &Path) -> std::io::Result<()> {
             c.args(["run", id.as_str()]).arg(file);
             c
         }
-        Launch::Default => {
-            if cfg!(windows) {
-                let mut c = Command::new("explorer");
-                c.arg(file);
-                c
-            } else if cfg!(target_os = "macos") {
-                let mut c = Command::new("open");
-                c.arg(file);
-                c
-            } else {
-                let mut c = Command::new("xdg-open");
-                c.arg(file);
-                c
-            }
-        }
+        Launch::Default => return shell_open(file.as_os_str()),
     };
     cmd.spawn().map(|_| ())
+}
+
+/// Open a file or web page with the program the system uses for it.
+#[cfg(windows)]
+pub fn shell_open(target: &std::ffi::OsStr) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    // straight to the shell: no command line in between to split paths with commas etc.
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut std::ffi::c_void,
+            op: *const u16,
+            file: *const u16,
+            params: *const u16,
+            dir: *const u16,
+            show: i32,
+        ) -> *mut std::ffi::c_void;
+    }
+    let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
+    let (op, file) = (wide("open".as_ref()), wide(target));
+    const SW_SHOWNORMAL: i32 = 1;
+    // SAFETY: both strings are NUL-terminated and outlive the call
+    let r = unsafe { ShellExecuteW(std::ptr::null_mut(), op.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
+    // values above 32 mean success
+    if r as usize > 32 {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!("Windows couldn't open it (code {})", r as usize)))
+    }
+}
+
+/// Open a file or web page with the program the system uses for it.
+#[cfg(not(windows))]
+pub fn shell_open(target: &std::ffi::OsStr) -> std::io::Result<()> {
+    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    Command::new(opener).arg(target).spawn().map(|_| ())
 }
 
 /// A folder for files handed to a slicer: somewhere the slicer can read (a Flatpak slicer

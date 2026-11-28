@@ -368,12 +368,10 @@ impl App {
         on.then_some((id, &self.face_rt.sel[..]))
     }
 
-    fn cut_plane(&self) -> (Vec3, Vec3) {
-        let mut normal = Vec3::ZERO;
-        normal[self.cut.axis] = 1.0;
-        let mut point = Vec3::ZERO;
-        point[self.cut.axis] = self.cut.offset;
-        (point, normal)
+    /// (point, normal); a tilted plane pivots about the middle of the selection.
+    pub fn cut_plane(&self) -> (Vec3, Vec3) {
+        let b = self.selection_bounds();
+        self.cut.plane(if b.is_empty() { Vec3::ZERO } else { b.center() })
     }
 
     /// Build the background work for an operation on the current selection.
