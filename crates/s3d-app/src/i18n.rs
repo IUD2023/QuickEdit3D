@@ -62,7 +62,7 @@ fn state() -> &'static RwLock<State> {
 pub fn tr(s: &str) -> &str {
     let st = state().read().unwrap_or_else(|e| e.into_inner());
     match st.map.get(s) {
-        Some(t) => *t,
+        Some(&t) => t,
         None => s,
     }
 }
@@ -113,9 +113,11 @@ pub fn fill(template: &str, args: &[String]) -> String {
 /// `trf!("Saved {}", path.display())`: translate the template, then fill in the values
 /// (anything `Display`). Format numbers before passing them (`format!("{x:.1}")`).
 macro_rules! trf {
-    ($t:literal $(, $a:expr)* $(,)?) => {
-        $crate::i18n::fill($crate::i18n::tr($t), &[$(($a).to_string()),*])
-    };
+    ($t:literal $(, $a:expr)* $(,)?) => {{
+        #[allow(clippy::cloned_ref_to_slice_refs)]
+        let args: &[String] = &[$(($a).to_string()),*];
+        $crate::i18n::fill($crate::i18n::tr($t), args)
+    }};
 }
 
 /// Folders searched for language files, most specific last (later files win).
