@@ -1414,6 +1414,7 @@ fn cut_panel(app: &mut App, ui: &mut egui::Ui) {
 fn dialogs(app: &mut App, ctx: &egui::Context) {
     crate::print_dialog::window(app, ctx);
     crate::updates::window(app, ctx);
+    crate::import_units::window(app, ctx);
     if app.recovery.is_some() {
         let mut choice = None;
         let r = app.recovery.as_ref().unwrap();
@@ -1650,6 +1651,15 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
             });
             ui.weak(tr("Either way Simply3D reopens the file with the holes still editable."));
             ui.checkbox(&mut app.settings.snap_objects, tr("Snap to other objects while moving"));
+            ui.separator();
+            ui.label(RichText::new(tr("Ask for units when importing STL, OBJ, PLY")).strong());
+            ui.horizontal(|ui| {
+                for a in crate::import_units::AskUnits::ALL {
+                    ui.selectable_value(&mut app.settings.ask_units, a, tr(a.label()));
+                }
+            })
+            .response
+            .on_hover_text(tr("These files don't say their unit. Too small (under 3 mm) or more than twice the plate looks wrong: probably inches or metres."));
             ui.separator();
             ui.horizontal(|ui| {
                 ui.label(tr("Printer"));

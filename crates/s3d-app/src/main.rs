@@ -15,6 +15,7 @@ mod faces_tool;
 mod holes;
 mod icons;
 mod image_tool;
+mod import_units;
 mod measure_tool;
 mod organize;
 mod paint_tool;
