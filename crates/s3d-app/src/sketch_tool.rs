@@ -4,6 +4,7 @@
 
 use crate::app::{App, JobOutput, Tool};
 use crate::expr::Kind;
+use crate::i18n::{n_, tr};
 use crate::preview::BgTask;
 use crate::ui::{num, row, ACCENT};
 use egui::{Color32, Pos2, RichText, Stroke};
@@ -36,12 +37,32 @@ impl Draw {
     }
     fn tip(self) -> &'static str {
         match self {
-            Draw::Select => "Select, move and edit shapes (V)",
-            Draw::Rect => "Rectangle: click two corners (R). Corner radius rounds it; half the height makes a slot",
-            Draw::Circle => "Circle: click the centre, then the edge (C)",
-            Draw::Polygon => "Polygon: click the centre, then a corner (P)",
-            Draw::Line => "Outline: click point after point, then the first point again to close it (L). A switches to arcs",
+            Draw::Select => n_("Select, move and edit shapes (V)"),
+            Draw::Rect => n_("Rectangle: click two corners (R). Corner radius rounds it; half the height makes a slot"),
+            Draw::Circle => n_("Circle: click the centre, then the edge (C)"),
+            Draw::Polygon => n_("Polygon: click the centre, then a corner (P)"),
+            Draw::Line => n_("Outline: click point after point, then the first point again to close it (L). A switches to arcs"),
         }
+    }
+}
+
+/// A shape's name to show (s3d-core's `Shape::name()` is English).
+fn shape_name(s: &Shape) -> &'static str {
+    match s {
+        Shape::Rect { .. } => tr("Rectangle"),
+        Shape::Circle { .. } => tr("Circle"),
+        Shape::Polygon { .. } => tr("Polygon"),
+        Shape::Outline { .. } => tr("Outline"),
+    }
+}
+
+/// A shape's name inside a sentence ("a rectangle").
+fn shape_noun(s: &Shape) -> &'static str {
+    match s {
+        Shape::Rect { .. } => tr("rectangle"),
+        Shape::Circle { .. } => tr("circle"),
+        Shape::Polygon { .. } => tr("polygon"),
+        Shape::Outline { .. } => tr("outline"),
     }
 }
 
@@ -533,7 +554,7 @@ impl App {
     pub fn sketch_close_line(&mut self) -> bool {
         let Some(Drawing::Line { pts, mut bulge, arc_end: None }) = self.sketch.drawing.clone() else { return false };
         if pts.len() < 3 && !bulge.iter().any(Option::is_some) {
-            self.error("An outline needs at least three points");
+            self.error(tr("An outline needs at least three points"));
             return true;
         }
         bulge.push(None);
@@ -545,7 +566,7 @@ impl App {
     fn sketch_close(&mut self, pts: Vec<Vec2>, bulge: Vec<Option<Vec2>>) {
         let shape = Shape::Outline { pts: pts.clone(), bulge: bulge.clone() };
         if let Some(p) = shape.problem() {
-            self.error(format!("This outline can't be used: {p}. Backspace takes points off"));
+            self.error(trf!("This outline can't be used: {}. Backspace takes points off", p));
             let mut b = bulge;
             b.pop();
             self.sketch.drawing = Some(Drawing::Line { pts, bulge: b, arc_end: None });
@@ -573,7 +594,7 @@ impl App {
         let outline = shape.outline();
         let hole = self.sketch.items.iter().any(|it| !it.hole && outline.iter().all(|p| it.shape.contains(*p)));
         if hole {
-            self.note(format!("{} inside another shape: it's a hole (H makes it solid)", shape.name()));
+            self.note(trf!("{} inside another shape: it's a hole (H makes it solid)", shape_name(&shape)));
         }
         self.sketch.items.push(Item { shape, hole });
         self.sketch.selected = Some(self.sketch.items.len() - 1);
@@ -716,7 +737,7 @@ impl App {
                 }
                 None => {
                     self.sketch.preview = None;
-                    self.sketch.error = Some("this sketch couldn't be made into a solid".into());
+                    self.sketch.error = Some(tr("this sketch couldn't be made into a solid").into());
                     self.sketch.error_key = t.key;
                 }
             }
@@ -749,32 +770,32 @@ impl App {
     pub fn sketch_finish(&mut self, ctx: &egui::Context) {
         let Some(r) = self.sketch_recipe() else { return };
         if r.items.is_empty() {
-            self.error("Sketch: draw a shape first");
+            self.error(tr("Sketch: draw a shape first"));
             return;
         }
-        if let Some(p) = r.items.iter().find_map(|i| i.shape.problem().map(|p| (i.shape.name(), p))) {
-            self.error(format!("Sketch: a {} can't be used ({})", p.0.to_lowercase(), p.1));
+        if let Some(p) = r.items.iter().find_map(|i| i.shape.problem().map(|p| (shape_noun(&i.shape), p))) {
+            self.error(trf!("Sketch: a {} can't be used ({})", p.0, p.1));
             return;
         }
         let label = match (r.make, r.op) {
-            (Make::Revolve, _) => "Revolve",
-            (_, SketchOp::New) => "Extrude",
-            (_, SketchOp::Add) => "Extrude onto",
-            (_, SketchOp::Cut) => "Cut",
+            (Make::Revolve, _) => tr("Revolve"),
+            (_, SketchOp::New) => tr("Extrude"),
+            (_, SketchOp::Add) => tr("Extrude onto"),
+            (_, SketchOp::Cut) => tr("Cut"),
         };
         let target = self.sketch.plane.and_then(|p| p.target).and_then(|t| self.scene.get(t)).cloned();
         let started = match (r.op, target) {
             (SketchOp::New, _) => {
-                let name = self.scene.unique_name(if r.make == Make::Revolve { "Revolved" } else { "Extrusion" });
+                let name = self.scene.unique_name(if r.make == Make::Revolve { tr("Revolved") } else { tr("Extrusion") });
                 let color = s3d_core::scene::PALETTE[self.scene.objects.len() % s3d_core::scene::PALETTE.len()];
                 self.spawn_job(ctx, format!("{label}…"), move |_| match r.body() {
-                    Ok(m) => JobOutput::Replace { label: label.into(), remove: vec![], add: vec![(name, m, color)], message: format!("{label}: done") },
+                    Ok(m) => JobOutput::Replace { label: label.into(), remove: vec![], add: vec![(name, m, color)], message: trf!("{}: done", label) },
                     Err(e) => JobOutput::Error(format!("{label}: {e}")),
                 })
             }
             (op, Some(obj)) => {
                 if obj.locked {
-                    self.error(format!("{} is locked", obj.name));
+                    self.error(trf!("{} is locked", obj.name));
                     return;
                 }
                 let base = obj.world_mesh();
@@ -786,14 +807,14 @@ impl App {
                         Err(e) => return JobOutput::Error(format!("{label}: {e}")),
                     };
                     match csg::boolean_many(&base, &[body], bop) {
-                        Ok(m) if m.is_empty() => JobOutput::Error(format!("{label}: nothing would be left")),
-                        Ok(m) => JobOutput::Replace { label: label.into(), remove: vec![id], add: vec![(name, m, color)], message: format!("{label}: done") },
-                        Err(e) => JobOutput::Error(format!("{label} failed: {e}")),
+                        Ok(m) if m.is_empty() => JobOutput::Error(trf!("{}: nothing would be left", label)),
+                        Ok(m) => JobOutput::Replace { label: label.into(), remove: vec![id], add: vec![(name, m, color)], message: trf!("{}: done", label) },
+                        Err(e) => JobOutput::Error(trf!("{} failed: {}", label, e)),
                     }
                 })
             }
             (_, None) => {
-                self.error("Sketch: the object it was drawn on is gone");
+                self.error(tr("Sketch: the object it was drawn on is gone"));
                 return;
             }
         };
@@ -824,20 +845,20 @@ impl App {
 /// What to do next, shown at the top of the view.
 pub fn hint(app: &App) -> &'static str {
     if app.sketch.plane.is_none() {
-        return "Sketch: click the plate or a face to draw on it";
+        return tr("Sketch: click the plate or a face to draw on it");
     }
     let drawing = app.sketch.drawing.is_some();
     match app.settings.sketch.draw {
-        Draw::Select => "Click a shape to edit it · drag to move it · Del removes it · Enter extrudes",
-        Draw::Rect if drawing => "Click the opposite corner · Esc stops",
-        Draw::Rect => "Rectangle: click a corner · Enter extrudes",
-        Draw::Circle if drawing => "Click the edge · Esc stops",
-        Draw::Circle => "Circle: click the centre · Enter extrudes",
-        Draw::Polygon if drawing => "Click a corner · Esc stops",
-        Draw::Polygon => "Polygon: click the centre · Enter extrudes",
-        Draw::Line if matches!(app.sketch.drawing, Some(Drawing::Line { arc_end: Some(_), .. })) => "Click where the arc should bend",
-        Draw::Line if drawing => "Click the next point · the first point or Enter closes it · A: arc · Backspace: undo point",
-        Draw::Line => "Outline: click the first point · A: arcs",
+        Draw::Select => tr("Click a shape to edit it · drag to move it · Del removes it · Enter extrudes"),
+        Draw::Rect if drawing => tr("Click the opposite corner · Esc stops"),
+        Draw::Rect => tr("Rectangle: click a corner · Enter extrudes"),
+        Draw::Circle if drawing => tr("Click the edge · Esc stops"),
+        Draw::Circle => tr("Circle: click the centre · Enter extrudes"),
+        Draw::Polygon if drawing => tr("Click a corner · Esc stops"),
+        Draw::Polygon => tr("Polygon: click the centre · Enter extrudes"),
+        Draw::Line if matches!(app.sketch.drawing, Some(Drawing::Line { arc_end: Some(_), .. })) => tr("Click where the arc should bend"),
+        Draw::Line if drawing => tr("Click the next point · the first point or Enter closes it · A: arc · Backspace: undo point"),
+        Draw::Line => tr("Outline: click the first point · A: arcs"),
     }
 }
 
@@ -849,7 +870,7 @@ pub fn drawing_label(app: &App) -> Option<String> {
         Drawing::Rect(a) => format!("{:.*} × {:.*} mm", dec, (p.x - a.x).abs(), dec, (p.y - a.y).abs()),
         Drawing::Circle(c) => format!("Ø {:.*} mm", dec, app.sketch_radius(*c, p) * 2.0),
         Drawing::Polygon(c) => format!("R {:.*} mm", dec, app.sketch_radius(*c, p)),
-        Drawing::Line { pts, arc_end: Some(_), .. } if !pts.is_empty() => "click to bend the arc".into(),
+        Drawing::Line { pts, arc_end: Some(_), .. } if !pts.is_empty() => tr("click to bend the arc").into(),
         Drawing::Line { pts, .. } => {
             let last = *pts.last()?;
             let d = p - last;
@@ -927,7 +948,7 @@ pub fn paint(app: &App, p: &egui::Painter, to_screen: &dyn Fn(Vec3) -> Option<Po
         if let (Some(a), Some(b)) = (scr(Vec2::new(x, lo.y - pad)), scr(Vec2::new(x, hi.y + pad))) {
             let c = Color32::from_rgb(255, 170, 60);
             p.extend(egui::Shape::dashed_line(&[a, b], Stroke::new(1.5, c), 10.0, 5.0));
-            p.text(b + egui::vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, "axis", egui::FontId::proportional(12.0), c);
+            p.text(b + egui::vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, tr("axis"), egui::FontId::proportional(12.0), c);
         }
     }
     // the shape being drawn, and the pointer
@@ -1007,13 +1028,13 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, width: f32) {
     ui.set_width(width);
     ui.horizontal_wrapped(|ui| {
         row(ui, |ui| {
-            ui.label(RichText::new("Sketch").strong());
+            ui.label(RichText::new(tr("Sketch")).strong());
             ui.add_space(4.0);
             for d in Draw::ALL {
                 let on = app.settings.sketch.draw == d;
                 let col = if on { Color32::WHITE } else { ui.visuals().text_color() };
                 let b = egui::Button::image(crate::icons::image(d.icon(), 16.0, col)).selected(on).min_size(egui::vec2(28.0, 26.0));
-                if ui.add(b).on_hover_text(d.tip()).clicked() {
+                if ui.add(b).on_hover_text(tr(d.tip())).clicked() {
                     app.sketch_set_draw(d);
                 }
             }
@@ -1026,23 +1047,23 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, width: f32) {
             Draw::Rect if same(Shape::Rect { a: Vec2::ZERO, b: Vec2::ZERO, radius: 0.0 }) => {}
             Draw::Polygon if same(Shape::Polygon { c: Vec2::ZERO, r: 0.0, sides: 3, angle: 0.0 }) => {}
             Draw::Rect => row(ui, |ui| {
-                ui.label("Corners");
+                ui.label(tr("Corners"));
                 ui.add(num(&mut s.corner, Kind::Length).speed(0.1).range(0.0..=1000.0).suffix(" mm"))
-                    .on_hover_text("Round the corners of new rectangles (half the height makes a slot)");
+                    .on_hover_text(tr("Round the corners of new rectangles (half the height makes a slot)"));
             }),
             Draw::Polygon => row(ui, |ui| {
-                ui.label("Sides");
+                ui.label(tr("Sides"));
                 ui.add(egui::DragValue::new(&mut s.sides).range(3..=64).speed(0.1));
             }),
             Draw::Line => row(ui, |ui| {
-                ui.toggle_value(&mut s.arc, "Arc").on_hover_text("Curved segments: click where it ends, then where it bends (A)");
+                ui.toggle_value(&mut s.arc, tr("Arc")).on_hover_text(tr("Curved segments: click where it ends, then where it bends (A)"));
             }),
             _ => {}
         }
         row(ui, |ui| {
-            ui.label("Snap");
+            ui.label(tr("Snap"));
             ui.add(num(&mut s.snap, Kind::Length).speed(0.1).range(0.0..=100.0).suffix(" mm"))
-                .on_hover_text("Grid the pointer snaps to (0 = off). Ctrl: don't snap. Corners and centres of shapes always snap");
+                .on_hover_text(tr("Grid the pointer snaps to (0 = off). Ctrl: don't snap. Corners and centres of shapes always snap"));
         });
     });
     // the selected shape: exact sizes
@@ -1055,41 +1076,41 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, width: f32) {
         let axis_now = app.sketch_axis();
         let s = &mut app.settings.sketch;
         row(ui, |ui| {
-            ui.selectable_value(&mut s.make, Make::Extrude, "Extrude").on_hover_text("Push the shapes straight out of the plane");
-            ui.selectable_value(&mut s.make, Make::Revolve, "Revolve")
-                .on_hover_text("Turn the shapes around the axis (the dashed line): vases, knobs, wheels. Makes an upright object");
+            ui.selectable_value(&mut s.make, Make::Extrude, tr("Extrude")).on_hover_text(tr("Push the shapes straight out of the plane"));
+            ui.selectable_value(&mut s.make, Make::Revolve, tr("Revolve"))
+                .on_hover_text(tr("Turn the shapes around the axis (the dashed line): vases, knobs, wheels. Makes an upright object"));
         });
         match s.make {
             Make::Extrude => {
                 let op = if on_object { s.op } else { SketchOp::New };
                 if !(op == SketchOp::Cut && s.through) {
                     row(ui, |ui| {
-                        ui.label(if op == SketchOp::Cut { "Depth" } else { "Height" });
+                        ui.label(if op == SketchOp::Cut { tr("Depth") } else { tr("Height") });
                         ui.add(num(&mut s.depth, Kind::Length).speed(0.1).range(0.05..=2000.0).suffix(" mm"));
                     });
                 }
                 if on_object {
                     row(ui, |ui| {
-                        ui.selectable_value(&mut s.op, SketchOp::Add, "Add").on_hover_text("Joined onto the object it's drawn on");
-                        ui.selectable_value(&mut s.op, SketchOp::Cut, "Cut").on_hover_text("Cut into the object it's drawn on");
-                        ui.selectable_value(&mut s.op, SketchOp::New, "New object").on_hover_text("A separate object");
+                        ui.selectable_value(&mut s.op, SketchOp::Add, tr("Add")).on_hover_text(tr("Joined onto the object it's drawn on"));
+                        ui.selectable_value(&mut s.op, SketchOp::Cut, tr("Cut")).on_hover_text(tr("Cut into the object it's drawn on"));
+                        ui.selectable_value(&mut s.op, SketchOp::New, tr("New object")).on_hover_text(tr("A separate object"));
                     });
                     if s.op == SketchOp::Cut {
-                        ui.checkbox(&mut s.through, "Through").on_hover_text("Cut all the way through");
+                        ui.checkbox(&mut s.through, tr("Through")).on_hover_text(tr("Cut all the way through"));
                     }
                 }
             }
             Make::Revolve => {
                 row(ui, |ui| {
-                    ui.label("Angle");
+                    ui.label(tr("Angle"));
                     ui.add(num(&mut s.angle, Kind::Angle).speed(1.0).range(1.0..=360.0).suffix("°"));
                 });
                 let mut x = axis_now;
                 let mut reset = false;
                 row(ui, |ui| {
-                    ui.label("Axis at X");
-                    ui.add(num(&mut x, Kind::Length).speed(0.1).suffix(" mm")).on_hover_text("Where the dashed axis line is, across the sketch");
-                    if app.sketch.axis.is_some() && ui.small_button("Left edge").clicked() {
+                    ui.label(tr("Axis at X"));
+                    ui.add(num(&mut x, Kind::Length).speed(0.1).suffix(" mm")).on_hover_text(tr("Where the dashed axis line is, across the sketch"));
+                    if app.sketch.axis.is_some() && ui.small_button(tr("Left edge")).clicked() {
                         reset = true;
                     }
                 });
@@ -1112,9 +1133,9 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, width: f32) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let make = app.settings.sketch.make;
             let label = match (make, app.sketch_op()) {
-                (Make::Revolve, _) => "Revolve",
-                (_, SketchOp::Cut) => "Cut",
-                _ => "Extrude",
+                (Make::Revolve, _) => tr("Revolve"),
+                (_, SketchOp::Cut) => tr("Cut"),
+                _ => tr("Extrude"),
             };
             let ready = !app.sketch.items.is_empty() && app.sketch.error.is_none() && app.sketch.plane.is_some();
             let b = egui::Button::new(RichText::new(format!("✔ {label}")).strong().color(if ready { Color32::WHITE } else { ui.visuals().weak_text_color() }))
@@ -1122,13 +1143,13 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, width: f32) {
             if ui.add_enabled(ready, b).on_hover_text("Enter").clicked() {
                 app.sketch_finish(ctx);
             }
-            if ui.button("Done").on_hover_text("Close the sketch tool; the sketch stays for next time (Esc)").clicked() {
+            if ui.button(tr("Done")).on_hover_text(tr("Close the sketch tool; the sketch stays for next time (Esc)")).clicked() {
                 app.tool = Tool::Select;
             }
-            if !app.sketch.items.is_empty() && ui.button("Clear").on_hover_text("Remove every shape (Ctrl+Z brings them back)").clicked() {
+            if !app.sketch.items.is_empty() && ui.button(tr("Clear")).on_hover_text(tr("Remove every shape (Ctrl+Z brings them back)")).clicked() {
                 app.sketch_discard();
             }
-            if app.sketch.items.is_empty() && app.sketch_has_last() && ui.button("Last sketch").on_hover_text("Bring back the sketch you last used").clicked() {
+            if app.sketch.items.is_empty() && app.sketch_has_last() && ui.button(tr("Last sketch")).on_hover_text(tr("Bring back the sketch you last used")).clicked() {
                 app.sketch_restore_last();
             }
         });
@@ -1141,15 +1162,15 @@ fn status(app: &mut App, ui: &mut egui::Ui) {
         return;
     }
     let Some(plane) = app.sketch.plane else {
-        ui.weak("Click the plate or a face to draw on it");
+        ui.weak(tr("Click the plate or a face to draw on it"));
         return;
     };
     let on = match plane.target.and_then(|t| app.scene.get(t)) {
-        Some(o) => format!("On {}", o.name),
-        None => "On the plate".to_string(),
+        Some(o) => trf!("On {}", o.name),
+        None => tr("On the plate").to_string(),
     };
     ui.weak(on);
-    if ui.small_button("Change").on_hover_text("Pick another face or the plate with the next click").clicked() {
+    if ui.small_button(tr("Change")).on_hover_text(tr("Pick another face or the plate with the next click")).clicked() {
         app.sketch_change_plane();
     }
     if app.sketch.task.is_some() {
@@ -1166,20 +1187,20 @@ fn selected_fields(app: &mut App, ui: &mut egui::Ui, i: usize) {
     let before = it.clone();
     let mut delete = false;
     row(ui, |ui| {
-        ui.label(RichText::new(it.shape.name()).strong());
+        ui.label(RichText::new(shape_name(&it.shape)).strong());
     });
     match &mut it.shape {
         Shape::Rect { a, b, radius } => {
             let (lo, hi) = (a.min(*b), a.max(*b));
             let (mut w, mut h, mut c) = ((hi - lo).x, (hi - lo).y, (lo + hi) * 0.5);
             row(ui, |ui| {
-                ui.label("W");
+                ui.label(tr("W"));
                 ui.add(num(&mut w, Kind::Length).speed(0.1).range(0.01..=10000.0).suffix(" mm"));
-                ui.label("H");
+                ui.label(tr("H"));
                 ui.add(num(&mut h, Kind::Length).speed(0.1).range(0.01..=10000.0).suffix(" mm"));
             });
             row(ui, |ui| {
-                ui.label("Corners");
+                ui.label(tr("Corners"));
                 ui.add(num(radius, Kind::Length).speed(0.1).range(0.0..=5000.0).suffix(" mm"));
             });
             centre_fields(ui, &mut c);
@@ -1198,11 +1219,11 @@ fn selected_fields(app: &mut App, ui: &mut egui::Ui, i: usize) {
         Shape::Polygon { c, r, sides, angle } => {
             let mut deg = angle.to_degrees();
             row(ui, |ui| {
-                ui.label("Sides");
+                ui.label(tr("Sides"));
                 ui.add(egui::DragValue::new(sides).range(3..=64).speed(0.1));
-                ui.label("Radius");
-                ui.add(num(r, Kind::Length).speed(0.1).range(0.01..=10000.0).suffix(" mm")).on_hover_text("Centre to a corner");
-                ui.label("Turn");
+                ui.label(tr("Radius"));
+                ui.add(num(r, Kind::Length).speed(0.1).range(0.01..=10000.0).suffix(" mm")).on_hover_text(tr("Centre to a corner"));
+                ui.label(tr("Turn"));
                 ui.add(num(&mut deg, Kind::Angle).speed(1.0).suffix("°"));
             });
             *angle = deg.to_radians();
@@ -1216,8 +1237,8 @@ fn selected_fields(app: &mut App, ui: &mut egui::Ui, i: usize) {
         }
     }
     row(ui, |ui| {
-        ui.checkbox(&mut it.hole, "Hole").on_hover_text("Cut out of the other shapes (H)");
-        if ui.add(egui::Button::image(crate::icons::image("trash-2", 14.0, ui.visuals().text_color()))).on_hover_text("Delete (Del)").clicked() {
+        ui.checkbox(&mut it.hole, tr("Hole")).on_hover_text(tr("Cut out of the other shapes (H)"));
+        if ui.add(egui::Button::image(crate::icons::image("trash-2", 14.0, ui.visuals().text_color()))).on_hover_text(tr("Delete (Del)")).clicked() {
             delete = true;
         }
     });
@@ -1237,7 +1258,7 @@ fn selected_fields(app: &mut App, ui: &mut egui::Ui, i: usize) {
 
 fn centre_fields(ui: &mut egui::Ui, c: &mut Vec2) {
     row(ui, |ui| {
-        ui.label("Centre");
+        ui.label(tr("Centre"));
         ui.add(num(&mut c.x, Kind::Length).speed(0.1).prefix("X ").suffix(" mm"));
         ui.add(num(&mut c.y, Kind::Length).speed(0.1).prefix("Y ").suffix(" mm"));
     });
@@ -1245,9 +1266,9 @@ fn centre_fields(ui: &mut egui::Ui, c: &mut Vec2) {
 
 /// Side panel: the shapes, and how to use the tool.
 pub fn panel(app: &mut App, ui: &mut egui::Ui) {
-    ui.heading("Sketch");
+    ui.heading(tr("Sketch"));
     if app.sketch.items.is_empty() {
-        ui.label("Draw shapes on the plate or a face, then extrude or revolve them into a solid.");
+        ui.label(tr("Draw shapes on the plate or a face, then extrude or revolve them into a solid."));
     }
     let mut pick = None;
     for (i, it) in app.sketch.items.iter().enumerate() {
@@ -1256,7 +1277,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
             Shape::Circle { r, .. } => format!("Ø {:.1}", r * 2.0),
             _ => format!("{:.1} × {:.1}", (hi - lo).x, (hi - lo).y),
         };
-        let text = format!("{} {size}{}", it.shape.name(), if it.hole { "  (hole)" } else { "" });
+        let text = if it.hole { trf!("{} {}  (hole)", shape_name(&it.shape), size) } else { format!("{} {size}", shape_name(&it.shape)) };
         if ui.selectable_label(app.sketch.selected == Some(i), text).clicked() {
             pick = Some(i);
         }
@@ -1266,7 +1287,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
         app.settings.sketch.draw = Draw::Select;
     }
     ui.add_space(6.0);
-    ui.weak("Keys: R rectangle · C circle · P polygon · L outline · A arc · V select · H hole · Del delete · Ctrl+Z undo · Enter extrude");
-    ui.weak("Shapes drawn inside another become holes. Overlapping shapes merge.");
+    ui.weak(tr("Keys: R rectangle · C circle · P polygon · L outline · A arc · V select · H hole · Del delete · Ctrl+Z undo · Enter extrude"));
+    ui.weak(tr("Shapes drawn inside another become holes. Overlapping shapes merge."));
     ui.separator();
 }

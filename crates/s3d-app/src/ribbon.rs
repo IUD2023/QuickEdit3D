@@ -5,6 +5,7 @@
 
 use crate::app::{App, GizmoKind, Tool};
 use crate::camera::ViewPreset;
+use crate::i18n::{n_, tr};
 use crate::icons;
 use crate::preview::PreviewKind;
 use crate::ui::ACCENT;
@@ -29,12 +30,12 @@ impl RibbonTab {
     const ALL: [RibbonTab; 6] = [RibbonTab::Insert, RibbonTab::Object, RibbonTab::Edit, RibbonTab::Surface, RibbonTab::View, RibbonTab::Help];
     fn name(self) -> &'static str {
         match self {
-            RibbonTab::Insert => "Insert",
-            RibbonTab::Object => "Object",
-            RibbonTab::Edit => "Edit",
-            RibbonTab::Surface => "Surface",
-            RibbonTab::View => "View",
-            RibbonTab::Help => "Help",
+            RibbonTab::Insert => n_("Insert"),
+            RibbonTab::Object => n_("Object"),
+            RibbonTab::Edit => n_("Edit"),
+            RibbonTab::Surface => n_("Surface"),
+            RibbonTab::View => n_("View"),
+            RibbonTab::Help => n_("Help"),
         }
     }
 }
@@ -324,7 +325,7 @@ fn icon_button(ui: &mut Ui, icon: &str, tip: &str, enabled: bool, active: bool) 
 
 fn add_menu(ui: &mut Ui, app: &mut App, names: &[&str]) {
     for name in names {
-        if ui.button(*name).clicked() {
+        if ui.button(tr(name)).clicked() {
             app.add_dialog = Some(Primitive::default_for(name));
         }
     }
@@ -349,7 +350,7 @@ pub fn top(app: &mut App, ui: &mut Ui) {
         let width = ui.available_width();
         let (short_search, no_name, tight) = (width < 1000.0, width < 820.0, width < 680.0);
         ui.horizontal(|ui| {
-            let m = icon_button(ui, "menu", "File: new, open, save, settings", true, false);
+            let m = icon_button(ui, "menu", tr("File: new, open, save, settings"), true, false);
             egui::Popup::menu(&m).show(|ui| app_menu(app, ui, &ctx));
             if !tight {
                 ui.add(icons::logo(20.0));
@@ -360,7 +361,7 @@ pub fn top(app: &mut App, ui: &mut Ui) {
             ui.add_space(if no_name { 6.0 } else { 14.0 });
             for t in RibbonTab::ALL {
                 let on = app.ribbon == t;
-                let txt = RichText::new(t.name()).size(if tight { 12.5 } else { 13.5 });
+                let txt = RichText::new(tr(t.name())).size(if tight { 12.5 } else { 13.5 });
                 let txt = if on { txt.color(ACCENT).strong() } else { txt };
                 let r = ui.add(egui::Label::new(txt).selectable(false).sense(Sense::click()));
                 if on {
@@ -373,7 +374,7 @@ pub fn top(app: &mut App, ui: &mut Ui) {
                 ui.add_space(if tight { 4.0 } else { 10.0 });
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if icon_button(ui, "panel-right", "Show / hide the side panel", true, app.settings.sidebar).clicked() {
+                if icon_button(ui, "panel-right", tr("Show / hide the side panel"), true, app.settings.sidebar).clicked() {
                     app.settings.sidebar = !app.settings.sidebar;
                     // your choice now: don't close it by itself when the tool ends
                     app.panel_for_tool = false;
@@ -384,7 +385,7 @@ pub fn top(app: &mut App, ui: &mut Ui) {
                     let b = egui::Button::image_and_text(icons::image("download", 15.0, ACCENT), RichText::new(label).color(ACCENT))
                         .min_size(Vec2::new(0.0, 26.0))
                         .corner_radius(13.0);
-                    if ui.add(b).on_hover_text(format!("Simply3D v{} is available: see what's new", r.version)).clicked() {
+                    if ui.add(b).on_hover_text(trf!("Simply3D v{} is available: see what's new", r.version)).clicked() {
                         app.updates.show = !app.updates.show;
                     }
                 }
@@ -394,7 +395,7 @@ pub fn top(app: &mut App, ui: &mut Ui) {
                 let print = if tight {
                     egui::Button::image(icons::image("printer", 16.0, fg))
                 } else {
-                    egui::Button::image_and_text(icons::image("printer", 16.0, fg), RichText::new("Print").strong().color(fg))
+                    egui::Button::image_and_text(icons::image("printer", 16.0, fg), RichText::new(tr("Print")).strong().color(fg))
                 };
                 let print = print
                 .fill(if has_parts { ACCENT } else { ui.visuals().widgets.inactive.weak_bg_fill })
@@ -402,29 +403,29 @@ pub fn top(app: &mut App, ui: &mut Ui) {
                 .corner_radius(13.0);
                 if ui
                     .add_enabled(has_parts, print)
-                    .on_hover_text("Check the plate and open it in your slicer, or save a file (Ctrl+P)")
-                    .on_disabled_hover_text("Add a shape or open a model first")
+                    .on_hover_text(tr("Check the plate and open it in your slicer, or save a file (Ctrl+P)"))
+                    .on_disabled_hover_text(tr("Add a shape or open a model first"))
                     .clicked()
                 {
                     app.open_print();
                 }
-                if !tight && icon_button(ui, "save", "Save (Ctrl+S)", true, false).clicked() {
+                if !tight && icon_button(ui, "save", tr("Save (Ctrl+S)"), true, false).clicked() {
                     app.save(&ctx);
                 }
                 let search = if short_search {
-                    icon_button(ui, "search", "Search commands (Ctrl+K)", true, false)
+                    icon_button(ui, "search", tr("Search commands (Ctrl+K)"), true, false)
                 } else {
                     ui.add(
-                        egui::Button::new(RichText::new("Search commands…   Ctrl+K").color(weak(ui)))
+                        egui::Button::new(RichText::new(tr("Search commands…   Ctrl+K")).color(weak(ui)))
                             .min_size(Vec2::new(200.0, 26.0))
                             .corner_radius(13.0),
                     )
-                    .on_hover_text("Find any action by name")
+                    .on_hover_text(tr("Find any action by name"))
                 };
                 if search.clicked() {
                     app.palette = Some(crate::commands::Palette::new());
                 }
-                let rl = app.history.redo_label().map(|l| format!("Redo {l} (Ctrl+Y)")).unwrap_or_else(|| "Redo (Ctrl+Y)".into());
+                let rl = app.history.redo_label().map(|l| trf!("Redo {} (Ctrl+Y)", l)).unwrap_or_else(|| tr("Redo (Ctrl+Y)").into());
                 if icon_button(ui, "redo-2", &rl, app.history.can_redo(), false).clicked() {
                     app.redo();
                 }
@@ -435,12 +436,12 @@ pub fn top(app: &mut App, ui: &mut Ui) {
                     let col = if steps.is_empty() { weak(ui).gamma_multiply(0.45) } else if hist.hovered() { text_color(ui) } else { weak(ui) };
                     icons::image("chevron-down", 12.0, col).paint_at(ui, Rect::from_center_size(rect.center(), Vec2::splat(12.0)));
                 }
-                let hist = hist.on_hover_text("Undo history");
+                let hist = hist.on_hover_text(tr("Undo history"));
                 egui::Popup::menu(&hist).show(|ui| {
                     ui.set_min_width(200.0);
-                    ui.label(RichText::new("Undo back to before…").color(weak(ui)).small());
+                    ui.label(RichText::new(tr("Undo back to before…")).color(weak(ui)).small());
                     for (k, l) in steps.iter().enumerate() {
-                        let text = if k == 0 { format!("{l}   (last step)") } else { l.clone() };
+                        let text = if k == 0 { trf!("{}   (last step)", l) } else { l.clone() };
                         if ui.button(text).clicked() {
                             for _ in 0..=k {
                                 app.undo();
@@ -448,10 +449,10 @@ pub fn top(app: &mut App, ui: &mut Ui) {
                         }
                     }
                     if app.history.undo_len() > steps.len() {
-                        ui.label(RichText::new(format!("… {} older", app.history.undo_len() - steps.len())).color(weak(ui)).small());
+                        ui.label(RichText::new(trf!("… {} older", app.history.undo_len() - steps.len())).color(weak(ui)).small());
                     }
                 });
-                let ul = app.history.undo_label().map(|l| format!("Undo {l} (Ctrl+Z)")).unwrap_or_else(|| "Undo (Ctrl+Z)".into());
+                let ul = app.history.undo_label().map(|l| trf!("Undo {} (Ctrl+Z)", l)).unwrap_or_else(|| tr("Undo (Ctrl+Z)").into());
                 if icon_button(ui, "undo-2", &ul, app.history.can_undo(), false).clicked() {
                     app.undo();
                 }
@@ -477,15 +478,15 @@ pub fn top(app: &mut App, ui: &mut Ui) {
 
 fn app_menu(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
     ui.set_min_width(220.0);
-    if ui.add(egui::Button::new("New plate").shortcut_text("Ctrl+N")).clicked() {
+    if ui.add(egui::Button::new(tr("New plate")).shortcut_text("Ctrl+N")).clicked() {
         app.request_new_plate();
     }
-    if ui.add(egui::Button::new("Open…").shortcut_text("Ctrl+O")).clicked() {
+    if ui.add(egui::Button::new(tr("Open…")).shortcut_text("Ctrl+O")).clicked() {
         app.open_dialog(ctx);
     }
-    ui.menu_button("Recent files", |ui| {
+    ui.menu_button(tr("Recent files"), |ui| {
         if app.settings.recent.is_empty() {
-            ui.weak("(none yet)");
+            ui.weak(tr("(none yet)"));
         }
         for p in app.settings.recent.clone() {
             let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -495,71 +496,75 @@ fn app_menu(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
         }
     });
     ui.separator();
-    if ui.add(egui::Button::new("Save").shortcut_text("Ctrl+S")).clicked() {
+    if ui.add(egui::Button::new(tr("Save")).shortcut_text("Ctrl+S")).clicked() {
         app.save(ctx);
     }
-    if ui.add(egui::Button::new("Save as…").shortcut_text("Ctrl+Shift+S")).clicked() {
+    if ui.add(egui::Button::new(tr("Save as…")).shortcut_text("Ctrl+Shift+S")).clicked() {
         app.save_as_dialog(ctx, false);
     }
-    if ui.add_enabled(!app.selection.is_empty(), egui::Button::new("Export selection…")).clicked() {
+    if ui.add_enabled(!app.selection.is_empty(), egui::Button::new(tr("Export selection…"))).clicked() {
         app.save_as_dialog(ctx, true);
     }
-    if ui.add(egui::Button::new("Print / open in slicer…").shortcut_text("Ctrl+P")).clicked() {
+    if ui.add(egui::Button::new(tr("Print / open in slicer…")).shortcut_text("Ctrl+P")).clicked() {
         app.open_print();
     }
     ui.separator();
-    if ui.button("Settings…").clicked() {
+    if ui.button(tr("Settings…")).clicked() {
         app.show_settings = true;
     }
-    if ui.button("About Simply3D").clicked() {
+    if ui.button(tr("About Simply3D")).clicked() {
         app.show_about = true;
     }
-    if ui.button("Quit").clicked() {
+    if ui.button(tr("Quit")).clicked() {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
 
 fn insert_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
-    group(ui, "Shapes", |ui| {
-        for (icon, name, label) in [("box", "Cube", "Cube"), ("cylinder", "Cylinder", "Cylinder"), ("globe", "Sphere", "Sphere")] {
-            if big(ui, icon, label, true, false, false).on_hover_text(format!("Add a {}", label.to_lowercase())).clicked() {
+    group(ui, tr("Shapes"), |ui| {
+        for (icon, name, label, tip) in [
+            ("box", "Cube", n_("Cube"), n_("Add a cube")),
+            ("cylinder", "Cylinder", n_("Cylinder"), n_("Add a cylinder")),
+            ("globe", "Sphere", n_("Sphere"), n_("Add a sphere")),
+        ] {
+            if big(ui, icon, tr(label), true, false, false).on_hover_text(tr(tip)).clicked() {
                 app.add_dialog = Some(Primitive::default_for(name));
             }
         }
-        let r = big(ui, "shapes", "More", true, false, true).on_hover_text("Cone, torus, tube, pyramid, wedge…");
+        let r = big(ui, "shapes", tr("More"), true, false, true).on_hover_text(tr("Cone, torus, tube, pyramid, wedge…"));
         egui::Popup::menu(&r).show(|ui| add_menu(ui, app, &Primitive::ALL_NAMES));
     });
-    group(ui, "Parts", |ui| {
-        let r = big(ui, "bolt", "Threads", true, false, true).on_hover_text("Bolts, nuts, threaded rods and holes");
+    group(ui, tr("Parts"), |ui| {
+        let r = big(ui, "bolt", tr("Threads"), true, false, true).on_hover_text(tr("Bolts, nuts, threaded rods and holes"));
         egui::Popup::menu(&r).show(|ui| add_menu(ui, app, &Primitive::FASTENER_NAMES));
-        let r = big(ui, "cog", "Mechanical", true, false, true).on_hover_text("Gears, springs, hinges, snap-fit clips");
+        let r = big(ui, "cog", tr("Mechanical"), true, false, true).on_hover_text(tr("Gears, springs, hinges, snap-fit clips"));
         egui::Popup::menu(&r).show(|ui| add_menu(ui, app, &Primitive::PART_NAMES));
     });
-    group(ui, "Storage", |ui| {
-        if big(ui, "package", "Box & lid", true, false, false)
-            .on_hover_text("A box with a slide, snap or hinged lid, rounded corners and dividers")
+    group(ui, tr("Storage"), |ui| {
+        if big(ui, "package", tr("Box & lid"), true, false, false)
+            .on_hover_text(tr("A box with a slide, snap or hinged lid, rounded corners and dividers"))
             .clicked()
         {
             app.add_dialog = Some(Primitive::default_for("Box with lid"));
         }
-        let r = big(ui, "boxes", "Gridfinity", true, false, true).on_hover_text("Gridfinity bins and baseplates (42 mm grid)");
+        let r = big(ui, "boxes", tr("Gridfinity"), true, false, true).on_hover_text(tr("Gridfinity bins and baseplates (42 mm grid)"));
         egui::Popup::menu(&r).show(|ui| add_menu(ui, app, &Primitive::STORAGE_NAMES[1..]));
     });
-    group(ui, "Toys", |ui| {
-        let r = big(ui, "blocks", "Bricks", true, false, true).on_hover_text("Bricks, plates and tiles that fit LEGO® and DUPLO® bricks");
+    group(ui, tr("Toys"), |ui| {
+        let r = big(ui, "blocks", tr("Bricks"), true, false, true).on_hover_text(tr("Bricks, plates and tiles that fit LEGO® and DUPLO® bricks"));
         egui::Popup::menu(&r).show(|ui| add_menu(ui, app, &Primitive::BRICK_NAMES));
     });
-    group(ui, "Draw", |ui| {
-        if big(ui, "pencil-ruler", "Sketch", true, app.tool == Tool::Sketch, false)
-            .on_hover_text("Draw rectangles, circles, polygons and outlines on the plate or a face, then extrude or revolve them (K)")
+    group(ui, tr("Draw"), |ui| {
+        if big(ui, "pencil-ruler", tr("Sketch"), true, app.tool == Tool::Sketch, false)
+            .on_hover_text(tr("Draw rectangles, circles, polygons and outlines on the plate or a face, then extrude or revolve them (K)"))
             .clicked()
         {
             app.toggle_sketch_tool();
         }
     });
-    group(ui, "Text & pictures", |ui| {
-        if big(ui, "type", "Text", true, app.tool == Tool::Text, false)
-            .on_hover_text("3D text, or emboss / engrave it onto a face (T). Click again to close it")
+    group(ui, tr("Text & pictures"), |ui| {
+        if big(ui, "type", tr("Text"), true, app.tool == Tool::Text, false)
+            .on_hover_text(tr("3D text, or emboss / engrave it onto a face (T). Click again to close it"))
             .clicked()
         {
             if app.tool == Tool::Text {
@@ -568,8 +573,8 @@ fn insert_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
                 app.start_text_tool();
             }
         }
-        if big(ui, "image", "Picture", true, app.tool == Tool::Image, false)
-            .on_hover_text("Turn a picture into 3D: contour, height map, edge, stamp, lithophane")
+        if big(ui, "image", tr("Picture"), true, app.tool == Tool::Image, false)
+            .on_hover_text(tr("Turn a picture into 3D: contour, height map, edge, stamp, lithophane"))
             .clicked()
         {
             if app.tool == Tool::Image {
@@ -583,9 +588,9 @@ fn insert_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
             }
         }
     });
-    group(ui, "File", |ui| {
-        if big(ui, "file-input", "Add model", true, false, false)
-            .on_hover_text("Add STL, OBJ, PLY or 3MF files to the plate (Ctrl+O)")
+    group(ui, tr("File"), |ui| {
+        if big(ui, "file-input", tr("Add model"), true, false, false)
+            .on_hover_text(tr("Add STL, OBJ, PLY or 3MF files to the plate (Ctrl+O)"))
             .clicked()
         {
             app.open_dialog(ctx);
@@ -597,84 +602,84 @@ fn object_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
     let has = !app.selection.is_empty();
     let many = app.selection.len() >= 2;
     let sel = app.tool == Tool::Select;
-    group(ui, "Transform", |ui| {
+    group(ui, tr("Transform"), |ui| {
         for (icon, label, kind, tip) in [
-            ("move", "Move", GizmoKind::Move, "Move handles (W) · Q hides the handles"),
-            ("rotate-3d", "Rotate", GizmoKind::Rotate, "Rotation rings (E)"),
-            ("scale-3d", "Scale", GizmoKind::Scale, "Scale handles (R)"),
+            ("move", n_("Move"), GizmoKind::Move, n_("Move handles (W) · Q hides the handles")),
+            ("rotate-3d", n_("Rotate"), GizmoKind::Rotate, n_("Rotation rings (E)")),
+            ("scale-3d", n_("Scale"), GizmoKind::Scale, n_("Scale handles (R)")),
         ] {
-            if big(ui, icon, label, true, sel && app.gizmo_kind == kind, false).on_hover_text(tip).clicked() {
+            if big(ui, icon, tr(label), true, sel && app.gizmo_kind == kind, false).on_hover_text(tr(tip)).clicked() {
                 app.tool = Tool::Select;
                 app.gizmo_kind = kind;
             }
         }
-        let r = big(ui, "flip-horizontal-2", "Mirror", has, false, true).on_hover_text("Mirror across X, Y or Z");
+        let r = big(ui, "flip-horizontal-2", tr("Mirror"), has, false, true).on_hover_text(tr("Mirror across X, Y or Z"));
         egui::Popup::menu(&r).show(|ui| {
             for (a, n) in ["X", "Y", "Z"].iter().enumerate() {
-                if ui.button(format!("Mirror {n}")).clicked() {
+                if ui.button(trf!("Mirror {}", n)).clicked() {
                     app.mirror_selected(a);
                 }
             }
         });
-        if big(ui, "check", "Bake", app.bakeable(), false, false)
-            .on_hover_text("Build the rotation and scale into the shape itself, so it reads 0° and 100% again. Nothing changes on screen")
-            .on_disabled_hover_text("Nothing to bake: the selection isn't rotated or scaled")
+        if big(ui, "check", tr("Bake"), app.bakeable(), false, false)
+            .on_hover_text(tr("Build the rotation and scale into the shape itself, so it reads 0° and 100% again. Nothing changes on screen"))
+            .on_disabled_hover_text(tr("Nothing to bake: the selection isn't rotated or scaled"))
             .clicked()
         {
             app.bake_selected();
         }
     });
-    group(ui, "Place", |ui| {
-        if big(ui, "arrow-down-to-line", "Lay flat", true, app.tool == Tool::LayFlat, false)
-            .on_hover_text("Click a face to put it down on the plate (L). Shift+click to lay several")
+    group(ui, tr("Place"), |ui| {
+        if big(ui, "arrow-down-to-line", tr("Lay flat"), true, app.tool == Tool::LayFlat, false)
+            .on_hover_text(tr("Click a face to put it down on the plate (L). Shift+click to lay several"))
             .clicked()
         {
             app.tool = if app.tool == Tool::LayFlat { Tool::Select } else { Tool::LayFlat };
         }
-        if big(ui, "arrow-down-to-dot", "Drop", has, false, false).on_hover_text("Drop to plate (D)").clicked() {
+        if big(ui, "arrow-down-to-dot", tr("Drop"), has, false, false).on_hover_text(tr("Drop to plate (D)")).clicked() {
             app.drop_selected();
         }
-        if big(ui, "locate-fixed", "Centre", has, false, false).on_hover_text("Centre on plate").clicked() {
+        if big(ui, "locate-fixed", tr("Centre"), has, false, false).on_hover_text(tr("Centre on plate")).clicked() {
             app.center_selected_on_plate();
         }
-        if big(ui, "layout-grid", "Arrange", !app.scene.objects.is_empty(), false, false)
-            .on_hover_text("Pack the parts on the plate (A)")
+        if big(ui, "layout-grid", tr("Arrange"), !app.scene.objects.is_empty(), false, false)
+            .on_hover_text(tr("Pack the parts on the plate (A)"))
             .clicked()
         {
             let g = app.settings.arrange_gap;
             app.auto_arrange(g);
         }
-        if big(ui, "compass", "Orient", !app.scene.objects.is_empty(), false, false)
-            .on_hover_text("Turn parts to print with the least overhang")
+        if big(ui, "compass", tr("Orient"), !app.scene.objects.is_empty(), false, false)
+            .on_hover_text(tr("Turn parts to print with the least overhang"))
             .clicked()
         {
             app.auto_orient_selected();
         }
-        let r = big(ui, "align-center-horizontal", "Align", many, false, true).on_hover_text("Line up the selected objects");
+        let r = big(ui, "align-center-horizontal", tr("Align"), many, false, true).on_hover_text(tr("Line up the selected objects"));
         egui::Popup::menu(&r).show(|ui| {
-            ui.checkbox(&mut app.settings.align_to_first, "To the first selected");
+            ui.checkbox(&mut app.settings.align_to_first, tr("To the first selected"));
             ui.separator();
             for (a, n) in ["X", "Y", "Z"].iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.label(*n);
-                    for (m, t) in ["Min", "Centre", "Max"].iter().enumerate() {
-                        if ui.small_button(*t).clicked() {
+                    for (m, t) in [n_("Min"), n_("Centre"), n_("Max")].iter().enumerate() {
+                        if ui.small_button(tr(t)).clicked() {
                             app.align(a, m as u8);
                         }
                     }
-                    if ui.small_button("Distribute").clicked() {
+                    if ui.small_button(tr("Distribute")).clicked() {
                         app.distribute(a);
                     }
                 });
             }
         });
     });
-    group(ui, "Organise", |ui| {
-        if big(ui, "copy", "Duplicate", has, false, false).on_hover_text("Make a copy beside it (Ctrl+D)").clicked() {
+    group(ui, tr("Organise"), |ui| {
+        if big(ui, "copy", tr("Duplicate"), has, false, false).on_hover_text(tr("Make a copy beside it (Ctrl+D)")).clicked() {
             app.duplicate_selected();
         }
-        if big(ui, "copy-plus", "Array", has, app.array_open, false)
-            .on_hover_text("Copies in a grid or around a circle, set up in the bar under the view")
+        if big(ui, "copy-plus", tr("Array"), has, app.array_open, false)
+            .on_hover_text(tr("Copies in a grid or around a circle, set up in the bar under the view"))
             .clicked()
         {
             app.array_open = !app.array_open;
@@ -685,55 +690,55 @@ fn object_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
                 }
             }
         }
-        if big(ui, "trash-2", "Delete", has, false, false).on_hover_text("Remove the selection (Del)").clicked() {
+        if big(ui, "trash-2", tr("Delete"), has, false, false).on_hover_text(tr("Remove the selection (Del)")).clicked() {
             app.delete_selected();
         }
-        if big(ui, "group", "Group", many, false, false).on_hover_text("Keep the selected objects together (Ctrl+G)").clicked() {
+        if big(ui, "group", tr("Group"), many, false, false).on_hover_text(tr("Keep the selected objects together (Ctrl+G)")).clicked() {
             app.group_selected();
         }
-        if big(ui, "ungroup", "Ungroup", app.can_ungroup(), false, false).on_hover_text("Undo the grouping (Ctrl+Shift+G)").clicked() {
+        if big(ui, "ungroup", tr("Ungroup"), app.can_ungroup(), false, false).on_hover_text(tr("Undo the grouping (Ctrl+Shift+G)")).clicked() {
             app.ungroup_selected();
         }
         let all_holes = has && app.selection.iter().all(|id| app.scene.get(*id).is_some_and(|o| o.hole));
-        if big(ui, "circle-dashed", "Hole", has, all_holes, false)
-            .on_hover_text("Make it a hole: it cuts whatever it overlaps and stays movable. Click again for a solid.")
+        if big(ui, "circle-dashed", tr("Hole"), has, all_holes, false)
+            .on_hover_text(tr("Make it a hole: it cuts whatever it overlaps and stays movable. Click again for a solid."))
             .clicked()
         {
             app.toggle_hole_selected();
         }
     });
-    group(ui, "Show", |ui| {
-        if big(ui, "eye-off", "Hide", has, false, false).on_hover_text("Hide the selection (H) · show everything again (Shift+H)").clicked() {
+    group(ui, tr("Show"), |ui| {
+        if big(ui, "eye-off", tr("Hide"), has, false, false).on_hover_text(tr("Hide the selection (H) · show everything again (Shift+H)")).clicked() {
             app.hide_selected();
         }
-        if big(ui, "focus", "Isolate", has || app.isolated.is_some(), app.isolated.is_some(), false)
-            .on_hover_text("Show only the selection (I)")
+        if big(ui, "focus", tr("Isolate"), has || app.isolated.is_some(), app.isolated.is_some(), false)
+            .on_hover_text(tr("Show only the selection (I)"))
             .clicked()
         {
             app.toggle_isolate();
         }
-        if big(ui, "lock", "Lock", has, app.any_locked_selected(), false)
-            .on_hover_text("Locked objects can't be clicked or moved (Ctrl+L)")
+        if big(ui, "lock", tr("Lock"), has, app.any_locked_selected(), false)
+            .on_hover_text(tr("Locked objects can't be clicked or moved (Ctrl+L)"))
             .clicked()
         {
             app.toggle_lock_selected();
         }
     });
-    group(ui, "Tools", |ui| {
-        if big(ui, "ruler", "Measure", true, app.tool == Tool::Measure, false)
-            .on_hover_text("Distances, angles, holes and faces (M)")
+    group(ui, tr("Tools"), |ui| {
+        if big(ui, "ruler", tr("Measure"), true, app.tool == Tool::Measure, false)
+            .on_hover_text(tr("Distances, angles, holes and faces (M)"))
             .clicked()
         {
             app.tool = if app.tool == Tool::Measure { Tool::Select } else { Tool::Measure };
         }
-        if big(ui, "magnet", "Grid snap", true, app.settings.snap_enabled, false)
-            .on_hover_text("Moves and rotations snap to the grid steps (hold Ctrl while dragging to invert)")
+        if big(ui, "magnet", tr("Grid snap"), true, app.settings.snap_enabled, false)
+            .on_hover_text(tr("Moves and rotations snap to the grid steps (hold Ctrl while dragging to invert)"))
             .clicked()
         {
             app.settings.snap_enabled = !app.settings.snap_enabled;
         }
-        if big(ui, "mouse-pointer-2", "Object snap", true, app.settings.snap_objects, false)
-            .on_hover_text("Line up edges and centres with other objects while moving")
+        if big(ui, "mouse-pointer-2", tr("Object snap"), true, app.settings.snap_objects, false)
+            .on_hover_text(tr("Line up edges and centres with other objects while moving"))
             .clicked()
         {
             app.settings.snap_objects = !app.settings.snap_objects;
@@ -757,70 +762,70 @@ fn edit_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
     let has = !app.selection.is_empty();
     let many = app.selection.len() >= 2;
     let active = |app: &App, k: PreviewKind| app.preview.as_ref().is_some_and(|p| p.kind == k);
-    group(ui, "Combine", |ui| {
-        if big(ui, "union", "Merge", many, false, false).on_hover_text("Join the selected objects into one solid").clicked() {
+    group(ui, tr("Combine"), |ui| {
+        if big(ui, "union", tr("Merge"), many, false, false).on_hover_text(tr("Join the selected objects into one solid")).clicked() {
             app.boolean_selected(ctx, BoolOp::Union);
         }
-        if big(ui, "subtract", "Subtract", many, false, false)
-            .on_hover_text("Cut the other selected objects out of the first one")
+        if big(ui, "subtract", tr("Subtract"), many, false, false)
+            .on_hover_text(tr("Cut the other selected objects out of the first one"))
             .clicked()
         {
             app.boolean_selected(ctx, BoolOp::Subtract);
         }
-        if big(ui, "intersect", "Intersect", many, false, false).on_hover_text("Keep only where they overlap").clicked() {
+        if big(ui, "intersect", tr("Intersect"), many, false, false).on_hover_text(tr("Keep only where they overlap")).clicked() {
             app.boolean_selected(ctx, BoolOp::Intersect);
         }
-        if big(ui, "combine", "Combine", many, false, false).on_hover_text("Put them in one object without a boolean (fast)").clicked() {
+        if big(ui, "combine", tr("Combine"), many, false, false).on_hover_text(tr("Put them in one object without a boolean (fast)")).clicked() {
             app.merge_selected();
         }
     });
-    group(ui, "Cut", |ui| {
-        if big(ui, "scissors", "Cut", has, app.tool == Tool::Cut, false).on_hover_text("Cut with a plane, with optional pegs").clicked() {
+    group(ui, tr("Cut"), |ui| {
+        if big(ui, "scissors", tr("Cut"), has, app.tool == Tool::Cut, false).on_hover_text(tr("Cut with a plane, with optional pegs")).clicked() {
             app.start_cut();
         }
-        if big(ui, "split", "Separate", has, false, false).on_hover_text("Separate into its loose parts").clicked() {
+        if big(ui, "split", tr("Separate"), has, false, false).on_hover_text(tr("Separate into its loose parts")).clicked() {
             app.split_selected(ctx);
         }
-        if big(ui, "maximize", "Fit plate", has, app.split_dialog, false)
-            .on_hover_text("Cut a model that's too big for your printer into pieces that fit, with pegs")
+        if big(ui, "maximize", tr("Fit plate"), has, app.split_dialog, false)
+            .on_hover_text(tr("Cut a model that's too big for your printer into pieces that fit, with pegs"))
             .clicked()
         {
             app.split_dialog = !app.split_dialog;
         }
     });
-    group(ui, "Shape", |ui| {
+    group(ui, tr("Shape"), |ui| {
         for (icon, label, kind, tip) in [
-            ("triangle", "Simplify", PreviewKind::Simplify, "Fewer triangles, same shape"),
-            ("waves", "Smooth", PreviewKind::Smooth, "Smooth out facets and bumps"),
-            ("squircle", "Round edges", PreviewKind::Round, "Fillets on every sharp edge"),
-            ("arrow-down-from-line", "Extrude down", PreviewKind::ExtrudeDown, "Extrude the underside down to the plate"),
-            ("container", "Hollow", PreviewKind::Hollow, "Hollow it out with a wall thickness"),
-            ("hexagon", "Pattern", PreviewKind::Pattern, "Voronoi, wireframe or gyroid lattice"),
+            ("triangle", n_("Simplify"), PreviewKind::Simplify, n_("Fewer triangles, same shape")),
+            ("waves", n_("Smooth"), PreviewKind::Smooth, n_("Smooth out facets and bumps")),
+            ("squircle", n_("Round edges"), PreviewKind::Round, n_("Fillets on every sharp edge")),
+            ("arrow-down-from-line", n_("Extrude down"), PreviewKind::ExtrudeDown, n_("Extrude the underside down to the plate")),
+            ("container", n_("Hollow"), PreviewKind::Hollow, n_("Hollow it out with a wall thickness")),
+            ("hexagon", n_("Pattern"), PreviewKind::Pattern, n_("Voronoi, wireframe or gyroid lattice")),
         ] {
-            if big(ui, icon, label, has, active(app, kind), false).on_hover_text(tip).clicked() {
+            if big(ui, icon, tr(label), has, active(app, kind), false).on_hover_text(tr(tip)).clicked() {
                 mesh_op(app, kind);
             }
         }
     });
-    group(ui, "Fix", |ui| {
-        if big(ui, "wrench", "Repair", has, false, false).on_hover_text("Close holes, fix flipped and broken faces").clicked() {
+    group(ui, tr("Fix"), |ui| {
+        if big(ui, "wrench", tr("Repair"), has, false, false).on_hover_text(tr("Close holes, fix flipped and broken faces")).clicked() {
             app.repair_selected(ctx);
         }
-        if big(ui, "shield-check", "Make solid", has, active(app, PreviewKind::MakeSolid), false)
-            .on_hover_text("Rebuild any mesh as one clean closed solid")
+        if big(ui, "shield-check", tr("Make solid"), has, active(app, PreviewKind::MakeSolid), false)
+            .on_hover_text(tr("Rebuild any mesh as one clean closed solid"))
             .clicked()
         {
             mesh_op(app, PreviewKind::MakeSolid);
         }
-        if big(ui, "fence", "Support fins", has, active(app, PreviewKind::Fins), false)
-            .on_hover_text("Thin break-away fins under the ceilings of holes and slots, so they print without slicer supports")
+        if big(ui, "fence", tr("Support fins"), has, active(app, PreviewKind::Fins), false)
+            .on_hover_text(tr("Thin break-away fins under the ceilings of holes and slots, so they print without slicer supports"))
             .clicked()
         {
             mesh_op(app, PreviewKind::Fins);
         }
         let on = app.settings.print_check;
-        if big(ui, "triangle-alert", "Print check", !app.scene.objects.is_empty(), on, false)
-            .on_hover_text("Colour overhangs, thin walls and islands that may print badly")
+        if big(ui, "triangle-alert", tr("Print check"), !app.scene.objects.is_empty(), on, false)
+            .on_hover_text(tr("Colour overhangs, thin walls and islands that may print badly"))
             .clicked()
         {
             app.settings.print_check = !on;
@@ -830,21 +835,21 @@ fn edit_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
 
 fn surface_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
     let has = !app.selection.is_empty();
-    group(ui, "Paint", |ui| {
-        if big(ui, "paintbrush", "Paint", true, app.tool == Tool::Paint, false)
-            .on_hover_text("Paint colours onto the model for multi-colour printing (P)")
+    group(ui, tr("Paint"), |ui| {
+        if big(ui, "paintbrush", tr("Paint"), true, app.tool == Tool::Paint, false)
+            .on_hover_text(tr("Paint colours onto the model for multi-colour printing (P)"))
             .clicked()
         {
             app.start_paint_tool();
         }
-        if big(ui, "eraser", "Clear", has, false, false).on_hover_text("Remove the paint from the selection").clicked() {
+        if big(ui, "eraser", tr("Clear"), has, false, false).on_hover_text(tr("Remove the paint from the selection")).clicked() {
             app.clear_paint_selected();
         }
-        if big(ui, "grid-3x3", "Refine", has, false, false).on_hover_text("Split big triangles so you can paint finer details").clicked() {
+        if big(ui, "grid-3x3", tr("Refine"), has, false, false).on_hover_text(tr("Split big triangles so you can paint finer details")).clicked() {
             app.refine_for_paint(ctx);
         }
     });
-    fixed_group(ui, "Object colour", |ui| {
+    fixed_group(ui, tr("Object colour"), |ui| {
         ui.vertical(|ui| {
             ui.add_space(6.0);
             ui.horizontal(|ui| {
@@ -868,25 +873,25 @@ fn surface_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
                         app.set_color_selected(color);
                     }
                 });
-                ui.weak("Any colour");
+                ui.weak(tr("Any colour"));
             });
         });
     });
-    group(ui, "Reshape", |ui| {
-        if big(ui, "square-dashed-mouse-pointer", "Faces", true, app.tool == Tool::Faces, false)
-            .on_hover_text("Select faces, then extrude, smooth, flatten, paint or separate them (S)")
+    group(ui, tr("Reshape"), |ui| {
+        if big(ui, "square-dashed-mouse-pointer", tr("Faces"), true, app.tool == Tool::Faces, false)
+            .on_hover_text(tr("Select faces, then extrude, smooth, flatten, paint or separate them (S)"))
             .clicked()
         {
             app.start_faces_tool();
         }
-        if big(ui, "brick-wall", "Texture", true, app.tool == Tool::Texture, false)
-            .on_hover_text("Press a texture into the surface: knurl, carbon, wood, your own picture…")
+        if big(ui, "brick-wall", tr("Texture"), true, app.tool == Tool::Texture, false)
+            .on_hover_text(tr("Press a texture into the surface: knurl, carbon, wood, your own picture…"))
             .clicked()
         {
             app.start_texture_tool();
         }
-        if big(ui, "hand", "Sculpt", true, app.tool == Tool::Sculpt, false)
-            .on_hover_text("Draw, inflate, smooth, flatten, grab (B)")
+        if big(ui, "hand", tr("Sculpt"), true, app.tool == Tool::Sculpt, false)
+            .on_hover_text(tr("Draw, inflate, smooth, flatten, grab (B)"))
             .clicked()
         {
             app.start_sculpt_tool();
@@ -895,61 +900,61 @@ fn surface_tab(app: &mut App, ui: &mut Ui, ctx: &egui::Context) {
 }
 
 fn view_tab(app: &mut App, ui: &mut Ui) {
-    group(ui, "Camera", |ui| {
-        if big(ui, "house", "Fit all", true, false, false).on_hover_text("Show everything (Home)").clicked() {
+    group(ui, tr("Camera"), |ui| {
+        if big(ui, "house", tr("Fit all"), true, false, false).on_hover_text(tr("Show everything (Home)")).clicked() {
             app.frame_all();
         }
-        if big(ui, "scan", "Fit selection", !app.selection.is_empty(), false, false).on_hover_text("Zoom to the selection (F)").clicked() {
+        if big(ui, "scan", tr("Fit selection"), !app.selection.is_empty(), false, false).on_hover_text(tr("Zoom to the selection (F)")).clicked() {
             app.frame_selection();
         }
-        let r = big(ui, "axis-3d", "Views", true, false, true).on_hover_text("Front (1), right (3), top (7), isometric (0)");
+        let r = big(ui, "axis-3d", tr("Views"), true, false, true).on_hover_text(tr("Front (1), right (3), top (7), isometric (0)"));
         egui::Popup::menu(&r).show(|ui| {
             for (n, v) in [
-                ("Front (1)", ViewPreset::Front),
-                ("Back", ViewPreset::Back),
-                ("Left", ViewPreset::Left),
-                ("Right (3)", ViewPreset::Right),
-                ("Top (7)", ViewPreset::Top),
-                ("Bottom", ViewPreset::Bottom),
-                ("Isometric (0)", ViewPreset::Iso),
+                (n_("Front (1)"), ViewPreset::Front),
+                (n_("Back"), ViewPreset::Back),
+                (n_("Left"), ViewPreset::Left),
+                (n_("Right (3)"), ViewPreset::Right),
+                (n_("Top (7)"), ViewPreset::Top),
+                (n_("Bottom"), ViewPreset::Bottom),
+                (n_("Isometric (0)"), ViewPreset::Iso),
             ] {
-                if ui.button(n).clicked() {
+                if ui.button(tr(n)).clicked() {
                     app.settings.camera.set_preset(v);
                 }
             }
         });
         let ortho = app.settings.camera.ortho;
-        if big(ui, "box", "Ortho", true, ortho, false).on_hover_text("Orthographic: no perspective (O)").clicked() {
+        if big(ui, "box", tr("Ortho"), true, ortho, false).on_hover_text(tr("Orthographic: no perspective (O)")).clicked() {
             app.settings.camera.ortho = !ortho;
         }
     });
-    group(ui, "Display", |ui| {
+    group(ui, tr("Display"), |ui| {
         let s = &mut app.settings;
         for (icon, label, on, tip) in [
-            ("sparkles", "Smooth shading", &mut s.smooth_shading, "Smooth shading; sharp edges stay sharp (Shift+S)"),
-            ("grid-2x2", "Wireframe", &mut s.wireframe, "Show the triangles (Shift+W)"),
-            ("layout-grid", "Plate", &mut s.show_plate, "Build plate and grid"),
-            ("ratio", "Sizes", &mut s.show_dimensions, "Dimensions of the selection"),
-            ("triangle-alert", "Problems", &mut s.show_problems, "Show holes and inside-out faces in red"),
-            ("layers", "X-ray", &mut s.see_through, "See through objects overlapping the selection"),
+            ("sparkles", n_("Smooth shading"), &mut s.smooth_shading, n_("Smooth shading; sharp edges stay sharp (Shift+S)")),
+            ("grid-2x2", n_("Wireframe"), &mut s.wireframe, n_("Show the triangles (Shift+W)")),
+            ("layout-grid", n_("Plate"), &mut s.show_plate, n_("Build plate and grid")),
+            ("ratio", n_("Sizes"), &mut s.show_dimensions, n_("Dimensions of the selection")),
+            ("triangle-alert", n_("Problems"), &mut s.show_problems, n_("Show holes and inside-out faces in red")),
+            ("layers", n_("X-ray"), &mut s.see_through, n_("See through objects overlapping the selection")),
         ] {
-            if big(ui, icon, label, true, *on, false).on_hover_text(tip).clicked() {
+            if big(ui, icon, tr(label), true, *on, false).on_hover_text(tr(tip)).clicked() {
                 *on = !*on;
             }
         }
     });
-    group(ui, "Section", |ui| {
-        if big(ui, "square-split-horizontal", "Section", !app.scene.objects.is_empty(), app.section.enabled, false)
-            .on_hover_text("Slice the view with a plane to look inside (X)")
+    group(ui, tr("Section"), |ui| {
+        if big(ui, "square-split-horizontal", tr("Section"), !app.scene.objects.is_empty(), app.section.enabled, false)
+            .on_hover_text(tr("Slice the view with a plane to look inside (X)"))
             .clicked()
         {
             app.toggle_section();
         }
     });
-    group(ui, "Theme", |ui| {
+    group(ui, tr("Theme"), |ui| {
         let dark = app.settings.dark;
-        if big(ui, "sun-moon", if dark { "Light" } else { "Dark" }, true, false, false)
-            .on_hover_text("Switch between light and dark")
+        if big(ui, "sun-moon", if dark { tr("Light") } else { tr("Dark") }, true, false, false)
+            .on_hover_text(tr("Switch between light and dark"))
             .clicked()
         {
             app.settings.dark = !dark;
@@ -959,16 +964,16 @@ fn view_tab(app: &mut App, ui: &mut Ui) {
 }
 
 fn help_tab(app: &mut App, ui: &mut Ui) {
-    group(ui, "Help", |ui| {
-        if big(ui, "search", "Commands", true, false, false).on_hover_text("Search every action (Ctrl+K)").clicked() {
+    group(ui, tr("Help"), |ui| {
+        if big(ui, "search", tr("Commands"), true, false, false).on_hover_text(tr("Search every action (Ctrl+K)")).clicked() {
             app.palette = Some(crate::commands::Palette::new());
         }
-        if big(ui, "keyboard", "Shortcuts", true, false, false).on_hover_text("Every key and mouse action (?)").clicked() {
+        if big(ui, "keyboard", tr("Shortcuts"), true, false, false).on_hover_text(tr("Every key and mouse action (?)")).clicked() {
             app.show_shortcuts = true;
         }
         let newer = app.updates.available.is_some();
-        if big(ui, "download", "Updates", true, newer, false)
-            .on_hover_text(format!("Check for a newer version (you have v{})", crate::updates::CURRENT))
+        if big(ui, "download", tr("Updates"), true, newer, false)
+            .on_hover_text(trf!("Check for a newer version (you have v{})", crate::updates::CURRENT))
             .clicked()
         {
             if newer {
@@ -977,12 +982,12 @@ fn help_tab(app: &mut App, ui: &mut Ui) {
                 app.check_updates(true);
             }
         }
-        if big(ui, "info", "About", true, false, false).clicked() {
+        if big(ui, "info", tr("About"), true, false, false).clicked() {
             app.show_about = true;
         }
     });
-    group(ui, "Settings", |ui| {
-        if big(ui, "settings", "Settings", true, false, false).on_hover_text("Plate size, snapping, mouse, autosave…").clicked() {
+    group(ui, tr("Settings"), |ui| {
+        if big(ui, "settings", tr("Settings"), true, false, false).on_hover_text(tr("Plate size, snapping, mouse, autosave…")).clicked() {
             app.show_settings = true;
         }
     });
@@ -1004,29 +1009,29 @@ pub fn object_box(app: &mut App, ui: &mut Ui, view: Rect) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 3.0;
                     for (icon, kind, tip) in [
-                        ("move", GizmoKind::Move, "Move (W)"),
-                        ("rotate-3d", GizmoKind::Rotate, "Rotate (E)"),
-                        ("scale-3d", GizmoKind::Scale, "Scale (R)"),
+                        ("move", GizmoKind::Move, n_("Move (W)")),
+                        ("rotate-3d", GizmoKind::Rotate, n_("Rotate (E)")),
+                        ("scale-3d", GizmoKind::Scale, n_("Scale (R)")),
                     ] {
-                        if icon_button(ui, icon, tip, true, app.gizmo_kind == kind).clicked() {
+                        if icon_button(ui, icon, tr(tip), true, app.gizmo_kind == kind).clicked() {
                             app.gizmo_kind = if app.gizmo_kind == kind { GizmoKind::Off } else { kind };
                         }
                     }
                     ui.separator();
-                    if icon_button(ui, "arrow-down-to-line", "Lay flat: click a face (L)", true, app.tool == Tool::LayFlat).clicked() {
+                    if icon_button(ui, "arrow-down-to-line", tr("Lay flat: click a face (L)"), true, app.tool == Tool::LayFlat).clicked() {
                         app.tool = if app.tool == Tool::LayFlat { Tool::Select } else { Tool::LayFlat };
                     }
-                    if icon_button(ui, "arrow-down-to-dot", "Drop to plate (D)", true, false).clicked() {
+                    if icon_button(ui, "arrow-down-to-dot", tr("Drop to plate (D)"), true, false).clicked() {
                         app.drop_selected();
                     }
-                    if icon_button(ui, "locate-fixed", "Centre on plate", true, false).clicked() {
+                    if icon_button(ui, "locate-fixed", tr("Centre on plate"), true, false).clicked() {
                         app.center_selected_on_plate();
                     }
                     ui.separator();
-                    if icon_button(ui, "copy", "Duplicate (Ctrl+D)", true, false).clicked() {
+                    if icon_button(ui, "copy", tr("Duplicate (Ctrl+D)"), true, false).clicked() {
                         app.duplicate_selected();
                     }
-                    if icon_button(ui, "trash-2", "Delete (Del)", true, false).clicked() {
+                    if icon_button(ui, "trash-2", tr("Delete (Del)"), true, false).clicked() {
                         app.delete_selected();
                     }
                     let n = app.selection.len();
@@ -1037,7 +1042,7 @@ pub fn object_box(app: &mut App, ui: &mut Ui, view: Rect) {
                     ui.label(
                         RichText::new(format!(
                             "{}  {:.*} × {:.*} × {:.*} mm",
-                            if n == 1 { "1 object".to_string() } else { format!("{n} objects") },
+                            if n == 1 { tr("1 object").to_string() } else { trf!("{} objects", n) },
                             dec,
                             s.x,
                             dec,
@@ -1067,7 +1072,7 @@ pub fn start_card(app: &mut App, ui: &mut Ui, view: Rect) {
                     ui.add(icons::logo(56.0));
                     ui.vertical(|ui| {
                         ui.label(RichText::new("Simply3D").size(22.0).strong());
-                        ui.label(RichText::new("Make it, fix it, print it.").color(weak(ui)));
+                        ui.label(RichText::new(tr("Make it, fix it, print it.")).color(weak(ui)));
                     });
                 });
                 ui.add_space(14.0);
@@ -1095,17 +1100,17 @@ pub fn start_card(app: &mut App, ui: &mut Ui, view: Rect) {
                         );
                         resp
                     };
-                    if tile(ui, "folder-open", "Open a model").clicked() {
+                    if tile(ui, "folder-open", tr("Open a model")).clicked() {
                         app.open_dialog(&ctx);
                     }
-                    if tile(ui, "pencil-ruler", "Sketch a shape")
-                        .on_hover_text("Draw rectangles, circles and outlines, then extrude or revolve them into a part")
+                    if tile(ui, "pencil-ruler", tr("Sketch a shape"))
+                        .on_hover_text(tr("Draw rectangles, circles and outlines, then extrude or revolve them into a part"))
                         .clicked()
                     {
                         app.start_sketch_tool();
                     }
-                    if tile(ui, "grid-3x3", "Empty plate")
-                        .on_hover_text("Start with an empty plate: shapes, parts and storage are on the Insert tab")
+                    if tile(ui, "grid-3x3", tr("Empty plate"))
+                        .on_hover_text(tr("Start with an empty plate: shapes, parts and storage are on the Insert tab"))
                         .clicked()
                     {
                         app.start_closed = true;
@@ -1115,7 +1120,7 @@ pub fn start_card(app: &mut App, ui: &mut Ui, view: Rect) {
                 let recent: Vec<_> = app.settings.recent.iter().filter(|p| p.exists()).take(5).cloned().collect();
                 if !recent.is_empty() {
                     ui.add_space(14.0);
-                    ui.label(RichText::new("Recent").strong());
+                    ui.label(RichText::new(tr("Recent")).strong());
                     for p in recent {
                         let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                         let folder = p.parent().map(|d| d.display().to_string()).unwrap_or_default();
@@ -1128,7 +1133,7 @@ pub fn start_card(app: &mut App, ui: &mut Ui, view: Rect) {
                     }
                 }
                 ui.add_space(10.0);
-                ui.label(RichText::new("Tip: drop STL, OBJ, PLY, 3MF or picture files anywhere on the window. Ctrl+K finds any command, ? shows every shortcut.").small().color(weak(ui)));
+                ui.label(RichText::new(tr("Tip: drop STL, OBJ, PLY, 3MF or picture files anywhere on the window. Ctrl+K finds any command, ? shows every shortcut.")).small().color(weak(ui)));
             });
         },
     );
