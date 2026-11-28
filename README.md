@@ -25,6 +25,7 @@ Changes made in this fork since 0.4.3 (details in [release-notes/v0.5.0.txt](rel
   - OBJ: concave polygons are triangulated correctly, colours and `#` in names survive a round trip, and big multi-object files load much faster.
   - STL files with a byte-order mark, or binary files whose header starts with "solid", load correctly.
   - Invalid (infinite) coordinates are dropped on import.
+  - STL, OBJ, PLY: asks what units the file is in when the size looks wrong (inches, metres…), like 3D Builder.
 - **Big models.** Several steps that slowed down sharply on big meshes are now near linear: splitting into parts, removing inner walls, circle measuring, picture contours, sculpt refinement (about 5× faster). Very big painted models no longer crash the GPU renderer.
 - **Geometry fixes.** Repair and Simplify keep painted colours. Inner walls are found on finely tessellated models. Print check no longer reports false islands on CAD models. Voronoi patterns no longer get holes on big models. Support fins can be cancelled at any time. Nonsensical sizes no longer crash shape generators.
 - **Other fixes.** Exporting or printing only the selection now includes the holes that cut it. The print check doesn't restart on every frame while you rotate a part. Files and links open correctly even with commas in their paths. The update check looks for releases of this fork.
@@ -54,6 +55,7 @@ Open models from the ☰ menu, drag files onto the window, or pass them on the c
 
 ### Files
 - **Open:** STL (text and binary), OBJ with MTL colours, PLY, 3MF, and pictures (PNG, JPG, BMP, TGA, GIF, WebP).
+- **Units:** STL, OBJ and PLY files don't store their unit; when one looks too small or too big, Simply3D asks whether it was in millimetres, centimetres, metres or inches and shows the size each gives (Settings: always, only when the size looks wrong, or never). 3MF files carry their unit.
 - **Save and export:** 3MF projects, STL, OBJ and PLY, or just the selected objects.
 - **Print (Ctrl+P):** one window that checks the plate before you print (parts off or below the plate, too big for the printer, open meshes, overhangs that need supports, thin walls), with a one-click fix for each, then **opens the plate in your slicer**. It finds Bambu Studio, OrcaSlicer, ElegooSlicer, PrusaSlicer, UltiMaker Cura, Creality Print and others, or uses the app your computer opens 3MF files with.
 - **Slicer projects:** reads and writes Bambu Studio, OrcaSlicer and PrusaSlicer 3MF files, keeping objects, parts, colours, painted areas and negative parts.

@@ -93,6 +93,10 @@ pub struct Settings {
     pub skipped_version: String,
     /// Language code ("" = the system's).
     pub language: String,
+    /// When to ask what units an STL, OBJ or PLY file is in.
+    pub ask_units: crate::import_units::AskUnits,
+    /// The unit picked last time (suggested next time).
+    pub import_unit: crate::import_units::Unit,
 }
 
 impl Default for Settings {
@@ -143,6 +147,8 @@ impl Default for Settings {
             last_update_check: 0,
             skipped_version: String::new(),
             language: String::new(),
+            ask_units: Default::default(),
+            import_unit: Default::default(),
         }
     }
 }
@@ -677,6 +683,8 @@ pub struct App {
     pub holes: crate::holes::HoleCache,
     /// When the "too big for the graphics card" notice was last shown.
     pub oversize_said: Option<Instant>,
+    /// "What units is this file in?" after importing an STL, OBJ or PLY.
+    pub units_ask: Option<crate::import_units::UnitsAsk>,
 }
 
 impl App {
@@ -790,6 +798,7 @@ impl App {
             see_through: vec![],
             holes: Default::default(),
             oversize_said: None,
+            units_ask: None,
             encode_srgb,
         };
         app.text_rt.load_fonts();
@@ -935,8 +944,12 @@ impl App {
                 self.checkpoint(n_("Import"));
                 let mut sel = vec![];
                 let paths: Vec<PathBuf> = groups.iter().map(|g| g.0.clone()).collect();
+                let centred = self.scene.bounds().is_empty();
+                let mut imported = vec![];
                 for (path, objects) in groups {
-                    sel.extend(self.finish_import(objects, &path));
+                    let ids = self.finish_import(objects, &path);
+                    sel.extend(ids.iter().copied());
+                    imported.push((path, ids));
                 }
                 self.selection = sel;
                 if let Some(orig) = self.pending_recovery_target.take() {
@@ -947,6 +960,8 @@ impl App {
                     self.current_file = orig;
                     self.dirty = true;
                     self.info(tr("Recovered unsaved work — save it to keep it"));
+                } else {
+                    self.ask_units(imported, centred);
                 }
             }
             JobOutput::Replace { label, remove, add, message } => {
