@@ -159,6 +159,7 @@ Open models from the ☰ menu, drag files onto the window, or pass them on the c
 | Type a number while dragging | Exact move (`25`, `10,5`, `1,2,3`) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+D / Del / Ctrl+A | Duplicate / delete / select all |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste objects, also into another project or a second Simply3D window |
 | Ctrl+N / Ctrl+O / Ctrl+S | New / open / save |
 | Ctrl+K | Command search |
 | Esc | Cancel, leave the tool, clear the selection |
