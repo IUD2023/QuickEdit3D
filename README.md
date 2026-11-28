@@ -8,9 +8,32 @@ Simply3D is a free remake of Microsoft 3D Builder, written in Rust. It keeps 3D 
 
 ![Simply3D with a mix of parts, text, textures and painted models](docs/screenshots/overview.png)
 
+> **This is a fork.** It is based on [**p3tr0s/Simply3D**](https://github.com/p3tr0s/Simply3D) by p3tr0s, version 0.4.3 (commit [`60566c4`](https://github.com/p3tr0s/Simply3D/commit/60566c4aba05208a416871eab42c35d32e2ed082), 12 November 2026), and continues its numbering from 0.5.0. It is maintained separately at [jpribil/Simply3D](https://github.com/jpribil/Simply3D) and is not affiliated with the original project; all credit for Simply3D itself goes to its author. Like the original it is licensed under the GPL v3 or later. The full history of the original is kept in this repository.
+
+## What's different from the original
+
+Changes made in this fork since 0.4.3 (details in [release-notes/v0.5.0.txt](release-notes/v0.5.0.txt) and the git history):
+
+- **Languages.** The interface can be switched between English, **Czech** and **German** (Settings ▸ Language, or follow the system language). Translations are plain JSON files that can be edited outside the program, and new languages can be added by dropping a file into a folder; see [Translations](#translations).
+- **Tilted cut plane.** Cut with a plane can now tilt the plane by two angles, not only cut along X, Y or Z.
+- **Safer saving.** Saves are written to a temporary file and then swapped in, so a crash or full disk can't leave a broken project. "Export selection" no longer takes over the project's file name. Edits made while a save runs aren't marked as saved. Saves can't be half-cancelled.
+- **Crash recovery and autosave.** Each running copy has its own recovery file, recovery can no longer attach the wrong content to your file, and the final state after a drag is autosaved.
+- **Background operations.** If you change, move, delete or undo the objects an operation works on while it is running, its result is discarded with a notice instead of overwriting your newer work.
+- **Files.**
+  - 3MF: units other than millimetres are placed correctly; negative parts from Bambu Studio, OrcaSlicer and PrusaSlicer import as holes; modifiers are skipped instead of becoming solid.
+  - Damaged or hostile files (PLY, 3MF zip bombs, self-referencing components) are rejected instead of crashing or freezing the program.
+  - OBJ: concave polygons are triangulated correctly, colours and `#` in names survive a round trip, and big multi-object files load much faster.
+  - STL files with a byte-order mark, or binary files whose header starts with "solid", load correctly.
+  - Invalid (infinite) coordinates are dropped on import.
+- **Big models.** Several steps that slowed down sharply on big meshes are now near linear: splitting into parts, removing inner walls, circle measuring, picture contours, sculpt refinement (about 5× faster). Very big painted models no longer crash the GPU renderer.
+- **Geometry fixes.** Repair and Simplify keep painted colours. Inner walls are found on finely tessellated models. Print check no longer reports false islands on CAD models. Voronoi patterns no longer get holes on big models. Support fins can be cancelled at any time. Nonsensical sizes no longer crash shape generators.
+- **Other fixes.** Exporting or printing only the selection now includes the holes that cut it. The print check doesn't restart on every frame while you rotate a part. Files and links open correctly even with commas in their paths. The update check looks for releases of this fork.
+
+**Co je jinak než v originále (česky):** přepínání jazyka (angličtina, čeština, němčina) s překlady v textových souborech, které jde upravovat i mimo program a přidávat nové jazyky; řez nakloněnou rovinou; bezpečnější ukládání a obnova po pádu; operace na pozadí nepřepíšou novější úpravy; opravy importu 3MF (jednotky, negativní díly ze slicerů), OBJ, PLY a STL; ochrana proti poškozeným souborům; výrazné zrychlení na velkých modelech; řada dalších oprav. Podrobnosti výše a v [release-notes/v0.5.0.txt](release-notes/v0.5.0.txt).
+
 ## Download
 
-Get it from the [Releases](https://github.com/p3tr0s/Simply3D/releases) page.
+Get it from the [Releases](https://github.com/jpribil/Simply3D/releases) page.
 
 **Windows:** download `Simply3D-windows-x64.zip`, unzip it and run `simply3d.exe`. It works on 64-bit Windows 10 and 11 with DirectX 12 or Vulkan.
 
@@ -106,6 +129,7 @@ Open models from the ☰ menu, drag files onto the window, or pass them on the c
 - **Command search** (Ctrl+K) finds any action by name.
 - Notices tell you what just happened, with **Undo** right there. Right-click menus, progress bars with cancel, and preview before applying.
 - Dark and light themes.
+- **Languages:** English, Czech and German built in, more as editable files (see [Translations](#translations)).
 - **Update check:** once a day at start-up Simply3D asks GitHub for the latest release and shows a button when a new version is out (turn it off in Settings; nothing else is sent). Help → Updates checks right away.
 
 ## Keyboard and mouse
@@ -200,8 +224,30 @@ Releases publish themselves: change `version` in the top-level `Cargo.toml`, add
 
 `cargo test --workspace` runs the tests. The code is split into `s3d-core` (geometry, file formats, booleans, repair; no UI) and `s3d-app` (the egui + wgpu desktop app).
 
+## Translations
+
+The interface texts are written in English in the code. A language is a JSON file that maps each English text to its translation:
+
+```json
+{
+  "code": "cs",
+  "name": "Čeština",
+  "authors": "",
+  "texts": {
+    "Save": "Uložit",
+    "Saved {}": "Uloženo {}"
+  }
+}
+```
+
+- **Built in:** Czech and German, in [`crates/s3d-app/lang`](crates/s3d-app/lang) (`en.json` lists every text of the program).
+- **Your own files:** put them in a `lang` folder next to the program (portable) or in the settings folder (Windows: `%APPDATA%\Simply3D\data\lang`, Linux: `~/.local/share/simply3d/lang`). A file whose `code` matches a built-in language overrides its texts one by one; any other `code` adds a new language to the list. Missing or empty texts fall back to English.
+- **Settings ▸ Language ▸ Create a file to translate** writes the current language with every text (empty where there's no translation yet) and opens the folder. Edit it in any text editor, then press **Reload**.
+- `{}` marks a value the program fills in (a number, a file name); keep each one. A translation may reorder them as `{1}`, `{2}`….
+- For developers: texts are marked with `tr("…")`, `trf!("… {} …", x)` or `n_("…")`. After changing texts, `S3D_UPDATE_LANG=1 cargo test -p s3d-app lang_files` updates `en.json` and adds empty entries to the built-in languages; `cargo test` fails while any built-in language is missing a text.
+
 ## License
 
-Simply3D is free software under the [GNU General Public License v3.0 or later](LICENSE). Icons are from [Lucide](https://lucide.dev) (ISC). Booleans use [boolmesh](https://crates.io/crates/boolmesh) (MPL-2.0).
+Simply3D is free software under the [GNU General Public License v3.0 or later](LICENSE). Original work © p3tr0s ([p3tr0s/Simply3D](https://github.com/p3tr0s/Simply3D)); modifications in this fork © 2026 jpribil, under the same license. Icons are from [Lucide](https://lucide.dev) (ISC). Booleans use [boolmesh](https://crates.io/crates/boolmesh) (MPL-2.0).
 
 Microsoft 3D Builder is a trademark of Microsoft. Simply3D is an independent project and isn't affiliated with or endorsed by Microsoft. Other names may be trademarks of their owners.

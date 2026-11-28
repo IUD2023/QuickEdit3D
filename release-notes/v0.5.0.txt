@@ -1,0 +1,45 @@
+The first release of this fork of p3tr0s/Simply3D (based on 0.4.3): the interface in Czech and German, a tilted cut plane, safer saving, and many fixes for files, big models and geometry.
+
+### What's new
+- **Languages (Settings ▸ Language):** English, Czech and German, or follow the system language.
+  - Translations are plain JSON files that can be edited outside the program. A file in the `lang` folder (next to the program, or in the settings folder) corrects a built-in language text by text or adds a new one.
+  - **Create a file to translate** writes every text of the program with its current translation, ready to edit; **Reload** picks up the changes without a restart.
+- **Tilted cut plane:** Cut with a plane takes two tilt angles, so a model can be cut at any angle, still with pegs or dowels. X, Y and Z cuts work as before.
+
+### Saving and recovery
+- Saves are written to a temporary file and swapped in, so a crash or a full disk can't leave a broken project.
+- Export selection (and the 3MF from Print) no longer takes over the project's file name or marks it saved, and suggests a name of its own.
+- Edits made while a save runs stay marked as unsaved. Saves can't be cancelled half-way, and "close after saving" no longer fires later when the save didn't start.
+- Each running copy keeps its own recovery file; recovery can't attach the wrong content to your file; the end of a drag is autosaved.
+
+### Background operations
+- If the objects an operation works on are changed, moved, deleted or undone while it runs, the result is discarded with a notice instead of overwriting your newer work.
+- Extruding a sketch while another operation runs keeps the sketch.
+- Print check waits until a part stops moving instead of starting a check on every frame.
+
+### Files
+- 3MF: units other than millimetres are placed correctly; negative parts from Bambu Studio, OrcaSlicer and PrusaSlicer come in as holes; modifiers, support blockers and enforcers no longer come in as solid; part names are matched regardless of case.
+- Damaged or hostile files are rejected instead of crashing or freezing: PLY with bogus counts, 3MF zip bombs and self-referencing components.
+- OBJ: concave polygons are triangulated correctly, uncoloured objects no longer take the previous object's colour, `#` in names is kept, and files with many objects load much faster.
+- PLY: concave polygons, non-UTF-8 headers and invalid indices are handled.
+- STL: files with a byte-order mark, and binary files whose header starts with "solid", load correctly.
+- Triangles with infinite or invalid coordinates are dropped on import.
+- Exporting or printing only the selection includes the holes that cut it.
+
+### Big models and geometry
+- Near-linear instead of quadratic on big meshes: splitting into loose parts (runs on every import), removing inner walls, measuring circles, picture contours. Sculpting with automatic detail is about 5× faster.
+- Very big (painted) models no longer crash the renderer: paint, then the wireframe, are left out when the GPU can't hold them.
+- Repair and Simplify keep painted colours.
+- Inner walls are found on finely tessellated models.
+- Print check no longer reports false islands on CAD models.
+- Voronoi patterns no longer get holes on big models.
+- Support fins can be cancelled at any time and keep to their limit.
+- Shape generators no longer crash on nonsensical sizes.
+
+### Other
+- Files and links open correctly even with commas in their paths; the update check only opens GitHub addresses and looks for releases of this fork.
+- A manual update check while the start-up check runs reports its result; the Health panel follows resizing and undo; Esc after starting a move leaves no empty undo step.
+
+### Download
+- **Windows:** `Simply3D-windows-x64.zip` — unzip and run `simply3d.exe` (64-bit Windows 10/11).
+- **Linux:** `Simply3D-linux-x64.tar.gz` — unpack and run `./simply3d`, or `./install.sh` to add it to your applications menu.
