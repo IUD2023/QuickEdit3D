@@ -3,6 +3,7 @@
 
 use crate::app::{App, Tool};
 use crate::expr::Kind;
+use crate::i18n::{n_, tr};
 use crate::preview::BgTask;
 use crate::text_tool::{surface_frame, TextHover, TextMode};
 use crate::ui::num;
@@ -61,11 +62,11 @@ impl Default for ImageSettings {
 }
 
 const MODES: [(ImageMode, &str, &str); 5] = [
-    (ImageMode::Contour, "Contour", "Outline of the dark areas, extruded — logos, icons, silhouettes"),
-    (ImageMode::HeightMap, "Height map", "Brightness becomes height (white = high)"),
-    (ImageMode::Edge, "Edge", "Edges in the picture become ridges"),
-    (ImageMode::Stamp, "Stamp", "Mirrored raised contour on a base plate, for stamping"),
-    (ImageMode::Lithophane, "Lithophane", "Thin panel that shows the picture when lit from behind (dark = thick)"),
+    (ImageMode::Contour, n_("Contour"), n_("Outline of the dark areas, extruded — logos, icons, silhouettes")),
+    (ImageMode::HeightMap, n_("Height map"), n_("Brightness becomes height (white = high)")),
+    (ImageMode::Edge, n_("Edge"), n_("Edges in the picture become ridges")),
+    (ImageMode::Stamp, n_("Stamp"), n_("Mirrored raised contour on a base plate, for stamping")),
+    (ImageMode::Lithophane, n_("Lithophane"), n_("Thin panel that shows the picture when lit from behind (dark = thick)")),
 ];
 
 impl ImageSettings {
@@ -126,7 +127,7 @@ impl App {
     }
 
     pub fn image_dialog(&mut self, ctx: &egui::Context) {
-        if let Some(p) = rfd::FileDialog::new().add_filter("Pictures", &image3d::IMAGE_EXTS).pick_file() {
+        if let Some(p) = rfd::FileDialog::new().add_filter(tr("Pictures"), &image3d::IMAGE_EXTS).pick_file() {
             self.open_image(p, ctx);
         }
     }
@@ -151,7 +152,7 @@ impl App {
                     rt.unit = None;
                 }
                 Some(Err(e)) => rt.error = Some(e),
-                None => rt.error = Some("could not read this picture".into()),
+                None => rt.error = Some(tr("could not read this picture").into()),
             }
         }
         if self.tool != Tool::Image {
@@ -174,7 +175,7 @@ impl App {
                     self.img_rt.error_key = t.key;
                 }
                 None => {
-                    self.img_rt.error = Some("this picture could not be converted".into());
+                    self.img_rt.error = Some(tr("this picture could not be converted").into());
                     self.img_rt.error_key = t.key;
                 }
             }
@@ -232,23 +233,23 @@ impl App {
     /// Add the picture as a new object (final build in the background, reduced if asked).
     pub fn add_image_object(&mut self, ctx: &egui::Context, at: Option<TextHover>) {
         let Some(src) = &self.img_rt.source else {
-            self.error("Open a picture first");
+            self.error(tr("Open a picture first"));
             return;
         };
         let m = self.image_object_matrix_h(at);
         let gray = src.gray.clone();
         let o = self.settings.image.options(true);
-        let name = std::path::Path::new(&src.name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or("Picture".into());
-        let label = MODES.iter().find(|x| x.0 == o.mode).map(|x| x.1).unwrap_or("Picture");
+        let name = std::path::Path::new(&src.name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or(tr("Picture").into());
+        let label = tr(MODES.iter().find(|x| x.0 == o.mode).map(|x| x.1).unwrap_or(n_("Picture")));
         let color = s3d_core::scene::PALETTE[self.scene.objects.len() % s3d_core::scene::PALETTE.len()];
-        self.spawn_job(ctx, format!("Building {label}…"), move |p| match image3d::image_mesh(&gray, &o, p) {
+        self.spawn_job(ctx, trf!("Building {}…", label), move |p| match image3d::image_mesh(&gray, &o, p) {
             Ok(mesh) => {
                 let n = mesh.triangles.len();
                 crate::app::JobOutput::Replace {
-                    label: format!("Add {label}"),
+                    label: trf!("Add {}", label),
                     remove: vec![],
                     add: vec![(format!("{name} ({label})"), mesh.transformed(&m), color)],
-                    message: format!("Added {label} from {name}: {n} triangles"),
+                    message: trf!("Added {} from {}: {} triangles", label, name, n),
                 }
             }
             Err(s3d_core::Error::Cancelled) => crate::app::JobOutput::Error("cancelled".into()),
@@ -258,12 +259,12 @@ impl App {
 
     pub fn apply_image_on_surface(&mut self, ctx: &egui::Context, hover: TextHover) {
         let Some(unit) = self.img_rt.unit.clone() else {
-            self.error("Picture: still preparing");
+            self.error(tr("Picture: still preparing"));
             return;
         };
         let s = &self.settings.image;
         let engrave = s.place == TextMode::Engrave;
-        let label = if engrave { "Engrave picture" } else { "Emboss picture" };
+        let label = if engrave { tr("Engrave picture") } else { tr("Emboss picture") };
         let reach = s.width * 0.3;
         let depth = s.height;
         self.apply_on_surface(ctx, hover, &unit, depth, engrave, reach, label);
@@ -307,7 +308,7 @@ pub fn settings(app: &mut App, ui: &mut egui::Ui) {
     let s = &mut app.settings.image;
     row(ui, |ui| {
         for (i, (mode, name, tip)) in MODES.iter().enumerate() {
-            if ui.selectable_label(s.mode as usize == i, *name).on_hover_text(*tip).clicked() && s.mode as usize != i {
+            if ui.selectable_label(s.mode as usize == i, tr(name)).on_hover_text(tr(tip)).clicked() && s.mode as usize != i {
                 s.mode = i as u8;
                 let (height, base) = ImageOptions::for_mode(*mode);
                 s.height = height;
@@ -322,67 +323,67 @@ pub fn settings(app: &mut App, ui: &mut egui::Ui) {
     let mode = s.mode();
     let flat = matches!(mode, ImageMode::Contour | ImageMode::Stamp);
     row(ui, |ui| {
-        ui.label("Place");
-        ui.selectable_value(&mut s.place, TextMode::Object, "New object");
-        ui.selectable_value(&mut s.place, TextMode::Emboss, "Emboss").on_hover_text("Join it onto a face of an object");
-        ui.selectable_value(&mut s.place, TextMode::Engrave, "Engrave").on_hover_text("Cut it into a face of an object");
+        ui.label(tr("Place"));
+        ui.selectable_value(&mut s.place, TextMode::Object, tr("New object"));
+        ui.selectable_value(&mut s.place, TextMode::Emboss, tr("Emboss")).on_hover_text(tr("Join it onto a face of an object"));
+        ui.selectable_value(&mut s.place, TextMode::Engrave, tr("Engrave")).on_hover_text(tr("Cut it into a face of an object"));
     });
     if s.place != TextMode::Object {
-        ui.checkbox(&mut s.wrap, "Follow curved surfaces").on_hover_text("Bend the picture around cylinders and spheres");
+        ui.checkbox(&mut s.wrap, tr("Follow curved surfaces")).on_hover_text(tr("Bend the picture around cylinders and spheres"));
     }
     ui.spacing_mut().slider_width = 110.0;
     row(ui, |ui| {
-        ui.label("Width");
-        ui.add(num(&mut s.width, Kind::Length).speed(0.5).range(2.0..=1000.0).suffix(" mm")).on_hover_text("Width of the result");
+        ui.label(tr("Width"));
+        ui.add(num(&mut s.width, Kind::Length).speed(0.5).range(2.0..=1000.0).suffix(" mm")).on_hover_text(tr("Width of the result"));
     });
     row(ui, |ui| {
         if flat {
-            ui.label("Threshold");
+            ui.label(tr("Threshold"));
             ui.add(egui::Slider::new(&mut s.threshold, 0.02..=0.98).max_decimals(2))
-                .on_hover_text("Areas darker than this become solid (Invert to flip)");
+                .on_hover_text(tr("Areas darker than this become solid (Invert to flip)"));
         } else {
-            ui.label("Levels");
-            ui.add(egui::Slider::new(&mut s.levels, 2..=256)).on_hover_text("Number of height steps (256 = smooth)");
+            ui.label(tr("Levels"));
+            ui.add(egui::Slider::new(&mut s.levels, 2..=256)).on_hover_text(tr("Number of height steps (256 = smooth)"));
         }
     });
     row(ui, |ui| {
-        ui.label("Smooth");
-        ui.add(egui::Slider::new(&mut s.smooth, 0..=8)).on_hover_text("Blur the picture first (removes noise and jagged edges)");
+        ui.label(tr("Smooth"));
+        ui.add(egui::Slider::new(&mut s.smooth, 0..=8)).on_hover_text(tr("Blur the picture first (removes noise and jagged edges)"));
     });
     row(ui, |ui| {
         ui.label(match mode {
-            ImageMode::Lithophane => "Extra thickness",
-            ImageMode::Stamp => "Raised by",
-            ImageMode::Contour => "Height",
-            _ => "Relief",
+            ImageMode::Lithophane => tr("Extra thickness"),
+            ImageMode::Stamp => tr("Raised by"),
+            ImageMode::Contour => tr("Height"),
+            _ => tr("Relief"),
         });
         ui.add(num(&mut s.height, Kind::Length).speed(0.05).range(0.1..=200.0).suffix(" mm"));
     });
     row(ui, |ui| {
-        ui.label(if mode == ImageMode::Lithophane { "Thinnest" } else { "Base" });
+        ui.label(if mode == ImageMode::Lithophane { tr("Thinnest") } else { tr("Base") });
         ui.add(num(&mut s.base, Kind::Length).speed(0.05).range(0.0..=100.0).suffix(" mm"));
     });
     if mode == ImageMode::Lithophane {
         row(ui, |ui| {
-            ui.label("Frame");
+            ui.label(tr("Frame"));
             ui.add(num(&mut s.frame, Kind::Length).speed(0.1).range(0.0..=50.0).suffix(" mm"));
         });
     }
     row(ui, |ui| {
-        ui.label("Detail");
+        ui.label(tr("Detail"));
         ui.add(egui::Slider::new(&mut s.resolution, 50..=1000).suffix(" px"))
-            .on_hover_text("Pixels along the longest side. Higher = finer and slower.");
+            .on_hover_text(tr("Pixels along the longest side. Higher = finer and slower."));
     });
     row(ui, |ui| {
-        ui.label("Angle");
+        ui.label(tr("Angle"));
         ui.add(num(&mut s.angle, Kind::Angle).speed(1.0).range(-360.0..=360.0).suffix("°"));
     });
-    ui.checkbox(&mut s.invert, "Invert");
+    ui.checkbox(&mut s.invert, tr("Invert"));
     if has_alpha {
-        ui.checkbox(&mut s.use_alpha, "Use transparency as outline");
+        ui.checkbox(&mut s.use_alpha, tr("Use transparency as outline"));
     }
     if !flat {
-        ui.checkbox(&mut s.reduce, "Reduce triangles").on_hover_text("Merge flat areas when adding (slower to build)");
+        ui.checkbox(&mut s.reduce, tr("Reduce triangles")).on_hover_text(tr("Merge flat areas when adding (slower to build)"));
     }
 }
 
@@ -392,18 +393,18 @@ pub fn status(app: &App, ui: &mut egui::Ui) {
         ui.colored_label(egui::Color32::from_rgb(255, 120, 100), format!("⚠ {e}"));
     } else if let Some(m) = app.image_preview_mesh() {
         let b = m.mesh.bounds().size();
-        let busy = if app.img_rt.task.is_some() { "  ·  updating…" } else { "" };
+        let busy = if app.img_rt.task.is_some() { format!("  ·  {}", tr("updating…")) } else { String::new() };
         let how = if app.settings.image.place == TextMode::Object {
-            "click the plate or a face to stand it there"
+            tr("click the plate or a face to stand it there")
         } else {
-            "hover over a face to preview, click to apply"
+            tr("hover over a face to preview, click to apply")
         };
         ui.weak(format!("{:.1} × {:.1} × {:.1} mm{busy}  ·  {how}", b.x, b.y, b.z));
     } else if app.img_rt.source.is_some() {
         ui.spinner();
-        ui.weak("converting…");
+        ui.weak(tr("converting…"));
     } else {
-        ui.weak("Open a picture, or drop one on the window");
+        ui.weak(tr("Open a picture, or drop one on the window"));
     }
 }
 
@@ -419,19 +420,19 @@ pub fn source(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, thumb_h: f3
     }
     match &app.img_rt.source {
         Some(s) => ui.label(RichText::new(&s.name).strong()),
-        None => ui.weak("No picture yet"),
+        None => ui.weak(tr("No picture yet")),
     };
     if app.img_rt.loading.is_some() {
         ui.spinner();
     }
-    let label = if app.img_rt.source.is_some() { "Change…" } else { "Open picture…" };
-    if ui.button(label).on_hover_text("PNG, JPG, BMP, TGA, GIF, WebP — or drop one on the window").clicked() {
+    let label = if app.img_rt.source.is_some() { tr("Change…") } else { tr("Open picture…") };
+    if ui.button(label).on_hover_text(tr("PNG, JPG, BMP, TGA, GIF, WebP — or drop one on the window")).clicked() {
         app.image_dialog(ctx);
     }
 }
 
 pub fn panel(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
-    ui.heading("Picture to 3D");
+    ui.heading(tr("Picture to 3D"));
     ui.horizontal(|ui| source(app, ui, ctx, 48.0));
     ui.add_space(4.0);
     settings(app, ui);
@@ -439,12 +440,12 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         if app.settings.image.place == TextMode::Object
-            && ui.add_enabled(app.img_rt.mesh.is_some(), egui::Button::new(RichText::new("Add to plate").strong())).clicked()
+            && ui.add_enabled(app.img_rt.mesh.is_some(), egui::Button::new(RichText::new(tr("Add to plate")).strong())).clicked()
         {
             app.add_image_object(ctx, None);
             app.tool = Tool::Select;
         }
-        if ui.button("Done").clicked() {
+        if ui.button(tr("Done")).clicked() {
             app.tool = Tool::Select;
         }
     });
@@ -455,7 +456,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
 pub fn bar(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, width: f32) {
     ui.set_width(width);
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Picture").strong());
+        ui.label(RichText::new(tr("Picture")).strong());
         ui.add_space(6.0);
         source(app, ui, ctx, 28.0);
     });
@@ -471,11 +472,11 @@ pub fn bar(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context, width: f32) {
             status(app, ui);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button("Done").on_hover_text("Esc").clicked() {
+            if ui.button(tr("Done")).on_hover_text("Esc").clicked() {
                 app.tool = Tool::Select;
             }
             if app.settings.image.place == TextMode::Object
-                && ui.add_enabled(app.img_rt.mesh.is_some(), egui::Button::new(RichText::new("Add to plate").strong())).clicked()
+                && ui.add_enabled(app.img_rt.mesh.is_some(), egui::Button::new(RichText::new(tr("Add to plate")).strong())).clicked()
             {
                 app.add_image_object(ctx, None);
                 app.tool = Tool::Select;

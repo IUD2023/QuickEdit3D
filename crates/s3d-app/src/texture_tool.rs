@@ -5,6 +5,7 @@
 use crate::app::{App, Tool};
 use crate::expr::Kind;
 use crate::faces_tool::SelMode;
+use crate::i18n::tr;
 use crate::preview::PreviewKind;
 use crate::ui::num;
 use egui::RichText;
@@ -80,6 +81,23 @@ pub struct TextureRuntime {
     pub map: Option<(u64, Arc<HeightMap>)>,
     thumbs: Vec<egui::TextureHandle>,
     custom_thumb: Option<(String, egui::TextureHandle)>,
+}
+
+/// A built-in texture's name (from `BUILTINS`) in the current language.
+fn builtin_name(name: &str) -> &str {
+    match name {
+        "Knurl" => tr("Knurl"),
+        "Ribs" => tr("Ribs"),
+        "Bumps" => tr("Bumps"),
+        "Grid" => tr("Grid"),
+        "Bricks" => tr("Bricks"),
+        "Carbon fibre" => tr("Carbon fibre"),
+        "Wood grain" => tr("Wood grain"),
+        "Leather" => tr("Leather"),
+        "Waves" => tr("Waves"),
+        "Sand" => tr("Sand"),
+        _ => name,
+    }
 }
 
 fn thumb_image(m: &HeightMap, size: usize) -> egui::ColorImage {
@@ -161,7 +179,7 @@ impl App {
     }
 
     pub fn load_texture_picture(&mut self) {
-        let Some(p) = rfd::FileDialog::new().add_filter("Pictures", &s3d_core::image3d::IMAGE_EXTS).pick_file() else { return };
+        let Some(p) = rfd::FileDialog::new().add_filter(tr("Pictures"), &s3d_core::image3d::IMAGE_EXTS).pick_file() else { return };
         match std::fs::read(&p).map_err(|e| e.to_string()).and_then(|b| s3d_core::image3d::load_image(&b).map_err(|e| e.to_string())) {
             Ok(g) => {
                 let name = p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
@@ -169,14 +187,14 @@ impl App {
                 self.tex_rt.custom_thumb = None;
                 self.settings.texture.builtin = None;
             }
-            Err(e) => self.error(format!("Can't open that picture: {e}")),
+            Err(e) => self.error(trf!("Can't open that picture: {}", e.as_str())),
         }
     }
 }
 
 /// Right-hand panel.
 pub fn panel(app: &mut App, ui: &mut egui::Ui) {
-    ui.heading("Texture");
+    ui.heading(tr("Texture"));
     // swatches
     if app.tex_rt.thumbs.is_empty() {
         for (b, name) in BUILTINS {
@@ -197,7 +215,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
             let sel = app.settings.texture.builtin == Some(i);
             let r = ui
                 .add(egui::Button::image(egui::Image::new(&app.tex_rt.thumbs[i]).fit_to_exact_size(egui::vec2(44.0, 44.0))).selected(sel));
-            if r.on_hover_text(*name).clicked() {
+            if r.on_hover_text(builtin_name(name)).clicked() {
                 app.settings.texture.builtin = Some(i);
             }
         }
@@ -211,7 +229,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
                 app.settings.texture.builtin = None;
             }
         }
-        if ui.button("Picture…").on_hover_text("Use your own picture as a height map (white = high). Seamless textures work best").clicked()
+        if ui.button(tr("Picture…")).on_hover_text(tr("Use your own picture as a height map (white = high). Seamless textures work best")).clicked()
         {
             load = true;
         }
@@ -220,7 +238,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
         app.load_texture_picture();
     }
     let label = match app.settings.texture.builtin {
-        Some(i) => BUILTINS[i.min(BUILTINS.len() - 1)].1.to_string(),
+        Some(i) => builtin_name(BUILTINS[i.min(BUILTINS.len() - 1)].1).to_string(),
         None => app.tex_rt.custom.as_ref().map(|c| c.0.clone()).unwrap_or_default(),
     };
     ui.label(RichText::new(label).strong());
@@ -230,21 +248,21 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
     let s = &mut app.settings.texture;
     let before = s.area;
     ui.horizontal(|ui| {
-        ui.label("Where");
-        ui.selectable_value(&mut s.area, TexArea::Whole, "Whole object");
-        ui.selectable_value(&mut s.area, TexArea::Fill, "Fill").on_hover_text("A face or smooth area, up to sharp edges");
-        ui.selectable_value(&mut s.area, TexArea::Brush, "Brush").on_hover_text("Paint the area to texture");
+        ui.label(tr("Where"));
+        ui.selectable_value(&mut s.area, TexArea::Whole, tr("Whole object"));
+        ui.selectable_value(&mut s.area, TexArea::Fill, tr("Fill")).on_hover_text(tr("A face or smooth area, up to sharp edges"));
+        ui.selectable_value(&mut s.area, TexArea::Brush, tr("Brush")).on_hover_text(tr("Paint the area to texture"));
     });
     match s.area {
         TexArea::Brush => {
             ui.horizontal(|ui| {
-                ui.label("Brush size");
+                ui.label(tr("Brush size"));
                 ui.add(num(&mut s.radius, Kind::Length).speed(0.05).range(0.1..=200.0).suffix(" mm"));
             });
         }
         TexArea::Fill => {
             ui.horizontal(|ui| {
-                ui.label("Stop at edges over");
+                ui.label(tr("Stop at edges over"));
                 ui.add(egui::Slider::new(&mut s.angle, 1.0..=180.0).suffix("°").integer());
             });
         }
@@ -260,51 +278,51 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     ui.weak(match area {
-        TexArea::Whole => "Click the object to texture.",
-        _ => "Click or drag to choose the area; Shift removes.",
+        TexArea::Whole => tr("Click the object to texture."),
+        _ => tr("Click or drag to choose the area; Shift removes."),
     });
 
     // how
     let s = &mut app.settings.texture;
     egui::Grid::new("texture").num_columns(2).show(ui, |ui| {
-        ui.label("Size");
-        ui.add(num(&mut s.tile, Kind::Length).speed(0.05).range(0.2..=500.0).suffix(" mm")).on_hover_text("One repeat of the texture");
+        ui.label(tr("Size"));
+        ui.add(num(&mut s.tile, Kind::Length).speed(0.05).range(0.2..=500.0).suffix(" mm")).on_hover_text(tr("One repeat of the texture"));
         ui.end_row();
-        ui.label("Depth");
+        ui.label(tr("Depth"));
         ui.add(num(&mut s.depth, Kind::Length).speed(0.01).range(0.02..=50.0).suffix(" mm"));
         ui.end_row();
-        ui.label("Relief");
+        ui.label(tr("Relief"));
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut s.relief, TexRelief::Raise, "Raise").on_hover_text("Added on top: the part grows by the depth");
-            ui.selectable_value(&mut s.relief, TexRelief::Engrave, "Engrave").on_hover_text("Cut in: the outside stays where it was");
-            ui.selectable_value(&mut s.relief, TexRelief::Both, "Both");
+            ui.selectable_value(&mut s.relief, TexRelief::Raise, tr("Raise")).on_hover_text(tr("Added on top: the part grows by the depth"));
+            ui.selectable_value(&mut s.relief, TexRelief::Engrave, tr("Engrave")).on_hover_text(tr("Cut in: the outside stays where it was"));
+            ui.selectable_value(&mut s.relief, TexRelief::Both, tr("Both"));
         });
         ui.end_row();
-        ui.label("Mapping");
+        ui.label(tr("Mapping"));
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut s.mapping, TexMapping::Triplanar, "Box")
-                .on_hover_text("Projected from all sides — works on any shape");
-            ui.selectable_value(&mut s.mapping, TexMapping::Cylinder, "Cylinder")
-                .on_hover_text("Wrapped around the vertical axis, no seam");
-            ui.selectable_value(&mut s.mapping, TexMapping::Sphere, "Sphere");
+            ui.selectable_value(&mut s.mapping, TexMapping::Triplanar, tr("Box"))
+                .on_hover_text(tr("Projected from all sides — works on any shape"));
+            ui.selectable_value(&mut s.mapping, TexMapping::Cylinder, tr("Cylinder"))
+                .on_hover_text(tr("Wrapped around the vertical axis, no seam"));
+            ui.selectable_value(&mut s.mapping, TexMapping::Sphere, tr("Sphere"));
         });
         ui.end_row();
-        ui.label("Rotation");
+        ui.label(tr("Rotation"));
         ui.add(num(&mut s.rotation, Kind::Angle).speed(1.0).range(-360.0..=360.0).suffix("°"));
         ui.end_row();
-        ui.label("Fade at edges");
+        ui.label(tr("Fade at edges"));
         ui.add(num(&mut s.fade, Kind::Length).speed(0.05).range(0.0..=100.0).suffix(" mm"))
-            .on_hover_text("Blends the relief into the untextured surface");
+            .on_hover_text(tr("Blends the relief into the untextured surface"));
         ui.end_row();
-        ui.label("Soften");
+        ui.label(tr("Soften"));
         ui.add(egui::Slider::new(&mut s.smooth, 0..=6));
         ui.end_row();
-        ui.label("Detail");
+        ui.label(tr("Detail"));
         ui.add(num(&mut s.detail, Kind::Length).speed(0.01).range(0.0..=10.0).max_decimals(3).suffix(" mm"))
-            .on_hover_text("Triangle size of the relief. 0 = automatic (size / 10). Smaller = sharper but heavier");
+            .on_hover_text(tr("Triangle size of the relief. 0 = automatic (size / 10). Smaller = sharper but heavier"));
         ui.end_row();
     });
-    ui.checkbox(&mut s.invert, "Invert (swap high and low)");
+    ui.checkbox(&mut s.invert, tr("Invert (swap high and low)"));
 
     // live preview while there is an area
     let has_area = app.face_rt.count() > 0;
@@ -318,15 +336,15 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
         app.cancel_preview();
     }
     ui.horizontal(|ui| {
-        if ui.add_enabled(has_area, egui::Button::new(RichText::new("✔ Apply").strong())).on_hover_text("Enter").clicked() {
+        if ui.add_enabled(has_area, egui::Button::new(RichText::new(format!("✔ {}", tr("Apply"))).strong())).on_hover_text("Enter").clicked() {
             app.apply_preview();
         }
-        if ui.button("Done").clicked() {
+        if ui.button(tr("Done")).clicked() {
             app.cancel_preview();
             app.tool = Tool::Select;
         }
     });
-    ui.weak("The preview updates as you change things. Big areas with fine detail take a few seconds.");
+    ui.weak(tr("The preview updates as you change things. Big areas with fine detail take a few seconds."));
     ui.separator();
 }
 

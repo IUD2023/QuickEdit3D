@@ -2,6 +2,7 @@
 //! hole travels with the solid it cuts.
 
 use crate::app::App;
+use crate::i18n::tr;
 use glam::{Quat, Vec2, Vec3};
 use s3d_core::arrange::{best_orientation, pack};
 use s3d_core::{Aabb, Mesh, ObjectId};
@@ -44,7 +45,7 @@ impl App {
         if units.is_empty() {
             return;
         }
-        self.checkpoint("Orient");
+        self.checkpoint(tr("Orient"));
         let mut changed = 0;
         let mut saved = 0.0f32;
         for u in units {
@@ -80,9 +81,11 @@ impl App {
             saved += (before.overhang - after.overhang).max(0.0);
         }
         self.info(if changed == 0 {
-            "Already in the best orientation".to_string()
+            tr("Already in the best orientation").to_string()
+        } else if changed == 1 {
+            trf!("Re-oriented 1 part — about {} mm² less overhang", format!("{saved:.0}"))
         } else {
-            format!("Re-oriented {changed} part{} — about {:.0} mm² less overhang", if changed == 1 { "" } else { "s" }, saved)
+            trf!("Re-oriented {} parts — about {} mm² less overhang", changed, format!("{saved:.0}"))
         });
     }
 
@@ -106,7 +109,7 @@ impl App {
             .collect();
         let sizes: Vec<Vec2> = boxes.iter().map(|b| b.size().truncate()).collect();
         let centres = pack(&sizes, gap, self.settings.plate.x);
-        self.checkpoint("Arrange");
+        self.checkpoint(tr("Arrange"));
         for ((u, b), c) in units.iter().zip(&boxes).zip(centres) {
             let d = Vec3::new(c.x - b.center().x, c.y - b.center().y, -b.min.z);
             for id in u {
@@ -118,9 +121,13 @@ impl App {
         let total = self.scene.bounds_of(&ids);
         let fits = total.size().x <= self.settings.plate.x + 0.01 && total.size().y <= self.settings.plate.y + 0.01;
         self.info(if fits {
-            format!("Arranged {} part{} on the plate", units.len(), if units.len() == 1 { "" } else { "s" })
+            if units.len() == 1 {
+                tr("Arranged 1 part on the plate").to_string()
+            } else {
+                trf!("Arranged {} parts on the plate", units.len())
+            }
         } else {
-            "Arranged — but it doesn't all fit on one plate".to_string()
+            tr("Arranged — but it doesn't all fit on one plate").to_string()
         });
     }
 }

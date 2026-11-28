@@ -4,6 +4,7 @@
 
 use crate::app::{App, MeasureMode, MeasuredCircle, MeasuredFace};
 use crate::expr::Kind;
+use crate::i18n::tr;
 use crate::render::LineVertex;
 use crate::ui::num;
 use egui::{Color32, RichText};
@@ -68,7 +69,7 @@ impl App {
                         self.measure.clear();
                         self.measure.circle = Some(MeasuredCircle { obj: hit.id, center, axis, radius });
                     }
-                    None => self.error("No round surface there — click the inside of a hole or the side of a pin"),
+                    None => self.error(tr("No round surface there — click the inside of a hole or the side of a pin")),
                 }
             }
         }
@@ -102,7 +103,7 @@ impl App {
             return;
         }
         let f = target / v;
-        self.checkpoint("Scale to measurement");
+        self.checkpoint(tr("Scale to measurement"));
         let on_plate = self.scene.get(id).is_some_and(|o| o.world_bounds().min.z.abs() < 0.01);
         if let Some(o) = self.scene.get_mut(id) {
             o.transform.scale *= f;
@@ -111,7 +112,12 @@ impl App {
             self.scene.drop_to_plate(id);
         }
         self.measure.clear();
-        self.info(format!("Scaled ×{f:.4} so the {what} is {target:.2} mm"));
+        let (f, target) = (format!("{f:.4}"), format!("{target:.2}"));
+        self.info(if what == "diameter" {
+            trf!("Scaled ×{} so the diameter is {} mm", f, target)
+        } else {
+            trf!("Scaled ×{} so the distance is {} mm", f, target)
+        });
     }
 
     /// A tube (solid) or channel (hole object) between the two measured points.
@@ -127,8 +133,8 @@ impl App {
         let mesh = s3d_core::primitives::frustum(d * 0.5, d * 0.5, len + 2.0 * extra, 48);
         let dir = (b - a) / len;
         let t = Transform { translation: (a + b) * 0.5, rotation: Quat::from_rotation_arc(Vec3::Z, dir), scale: Vec3::ONE };
-        self.checkpoint(if channel { "Add channel" } else { "Add tube" });
-        let name = self.scene.unique_name(if channel { "Channel" } else { "Tube" });
+        self.checkpoint(if channel { tr("Add channel") } else { tr("Add tube") });
+        let name = self.scene.unique_name(if channel { tr("Channel") } else { tr("Tube") });
         let id = self.scene.add_object(name, mesh, t, None);
         if channel {
             if let Some(o) = self.scene.get_mut(id) {
@@ -137,9 +143,9 @@ impl App {
         }
         self.selection = vec![id];
         self.info(if channel {
-            "Channel added as a hole: it cuts through whatever it passes"
+            tr("Channel added as a hole: it cuts through whatever it passes")
         } else {
-            "Tube added: Merge it with the model to join them"
+            tr("Tube added: Merge it with the model to join them")
         });
     }
 
@@ -231,16 +237,16 @@ impl App {
 
 /// Right-hand panel.
 pub fn panel(app: &mut App, ui: &mut egui::Ui) {
-    ui.heading("Measure");
+    ui.heading(tr("Measure"));
     let before = app.measure.mode;
     ui.horizontal(|ui| {
         let m = &mut app.measure.mode;
-        ui.selectable_value(m, MeasureMode::Points, "Distance").on_hover_text("Two points");
-        ui.selectable_value(m, MeasureMode::Angle, "Angle").on_hover_text("Three points: the angle is at the middle one");
-        ui.selectable_value(m, MeasureMode::Faces, "Faces")
-            .on_hover_text("Two flat faces: the distance between parallel faces, or the angle between them");
-        ui.selectable_value(m, MeasureMode::Circle, "Hole / pin")
-            .on_hover_text("Click the inside of a hole or the side of a pin: diameter and centre");
+        ui.selectable_value(m, MeasureMode::Points, tr("Distance")).on_hover_text(tr("Two points"));
+        ui.selectable_value(m, MeasureMode::Angle, tr("Angle")).on_hover_text(tr("Three points: the angle is at the middle one"));
+        ui.selectable_value(m, MeasureMode::Faces, tr("Faces"))
+            .on_hover_text(tr("Two flat faces: the distance between parallel faces, or the angle between them"));
+        ui.selectable_value(m, MeasureMode::Circle, tr("Hole / pin"))
+            .on_hover_text(tr("Click the inside of a hole or the side of a pin: diameter and centre"));
     });
     if app.measure.mode != before {
         app.measure.clear();
@@ -248,7 +254,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
     let m = &app.measure;
     match m.mode {
         MeasureMode::Points | MeasureMode::Angle => {
-            ui.checkbox(&mut app.measure.snap_vertices, "Snap to corners");
+            ui.checkbox(&mut app.measure.snap_vertices, tr("Snap to corners"));
         }
         _ => {}
     }
@@ -259,7 +265,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
             (Some(a), Some(b)) => {
                 let d = b - a;
                 egui::Grid::new("meas").num_columns(2).show(ui, |ui| {
-                    ui.label("Distance");
+                    ui.label(tr("Distance"));
                     strong(ui, format!("{:.3} mm", d.length()));
                     ui.end_row();
                     for k in 0..3 {
@@ -270,21 +276,21 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
                 });
             }
             (Some(_), None) => {
-                ui.label("Click the second point.");
+                ui.label(tr("Click the second point."));
             }
             _ => {
-                ui.label("Click two points on the model.");
+                ui.label(tr("Click two points on the model."));
             }
         },
         MeasureMode::Angle => {
             if m.pts.len() == 3 {
                 let a = angle_deg(m.pts[0] - m.pts[1], m.pts[2] - m.pts[1]);
                 ui.horizontal(|ui| {
-                    ui.label("Angle");
+                    ui.label(tr("Angle"));
                     strong(ui, format!("{a:.2}°"));
                 });
             } else {
-                ui.label(format!("Click three points; the angle is at the second ({} of 3).", m.pts.len()));
+                ui.label(trf!("Click three points; the angle is at the second ({} of 3).", m.pts.len()));
             }
         }
         MeasureMode::Faces => match &m.faces[..] {
@@ -292,48 +298,48 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
                 let between = angle_deg(f1.normal, f2.normal);
                 if angle_deg(f1.normal, -f2.normal) < 0.5 {
                     ui.horizontal(|ui| {
-                        ui.label("Parallel faces, distance");
+                        ui.label(tr("Parallel faces, distance"));
                         strong(ui, format!("{:.3} mm", (f2.point - f1.point).dot(f1.normal).abs()));
                     });
                 } else if between < 0.5 {
                     ui.horizontal(|ui| {
-                        ui.label("Faces point the same way, offset");
+                        ui.label(tr("Faces point the same way, offset"));
                         strong(ui, format!("{:.3} mm", (f2.point - f1.point).dot(f1.normal).abs()));
                     });
                 } else {
                     ui.horizontal(|ui| {
-                        ui.label("Angle between the faces");
+                        ui.label(tr("Angle between the faces"));
                         strong(ui, format!("{:.2}°", 180.0 - between));
                     });
-                    ui.weak(format!("(their directions differ by {between:.2}°)"));
+                    ui.weak(trf!("(their directions differ by {}°)", format!("{between:.2}")));
                 }
             }
             [_] => {
-                ui.label("Click the second face.");
+                ui.label(tr("Click the second face."));
             }
             _ => {
-                ui.label("Click two flat faces.");
+                ui.label(tr("Click two flat faces."));
             }
         },
         MeasureMode::Circle => match m.circle {
             Some(c) => {
                 egui::Grid::new("circ").num_columns(2).show(ui, |ui| {
-                    ui.label("Diameter");
+                    ui.label(tr("Diameter"));
                     strong(ui, format!("{:.3} mm", c.radius * 2.0));
                     ui.end_row();
-                    ui.label("Radius");
+                    ui.label(tr("Radius"));
                     ui.label(format!("{:.3} mm", c.radius));
                     ui.end_row();
-                    ui.label("Centre");
+                    ui.label(tr("Centre"));
                     ui.label(format!("{:.2}, {:.2}, {:.2}", c.center.x, c.center.y, c.center.z));
                     ui.end_row();
-                    ui.label("Axis");
+                    ui.label(tr("Axis"));
                     ui.label(format!("{:.3}, {:.3}, {:.3}", c.axis.x, c.axis.y, c.axis.z));
                     ui.end_row();
                 });
             }
             None => {
-                ui.label("Click the inside of a hole or the side of a pin.");
+                ui.label(tr("Click the inside of a hole or the side of a pin."));
             }
         },
     }
@@ -341,33 +347,33 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
     if let Some((_, v, what)) = app.measured_value() {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(format!("Make the {what}"));
+            ui.label(if what == "diameter" { tr("Make the diameter") } else { tr("Make the distance") });
             ui.add(num(&mut app.measure.target, Kind::Length).speed(0.05).range(0.001..=100_000.0).suffix(" mm"));
             if ui
-                .button("Scale")
-                .on_hover_text(format!("Scales the object ×{:.4}, evenly in all directions", app.measure.target / v))
+                .button(tr("Scale"))
+                .on_hover_text(trf!("Scales the object ×{}, evenly in all directions", format!("{:.4}", app.measure.target / v)))
                 .clicked()
             {
                 app.scale_to_measure();
             }
         });
     } else if matches!(app.measure.mode, MeasureMode::Points) && app.measure.b.is_some() {
-        ui.weak("Measure on one object to scale it to a size.");
+        ui.weak(tr("Measure on one object to scale it to a size."));
     }
     // tube / channel between two points
     if app.measure.mode == MeasureMode::Points && app.measure.b.is_some() {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label("Between the points:");
+            ui.label(tr("Between the points:"));
             ui.add(num(&mut app.measure.tube_d, Kind::Length).speed(0.05).range(0.1..=500.0).prefix("Ø ").suffix(" mm"));
         });
         ui.horizontal(|ui| {
-            if ui.button("Add tube").on_hover_text("A solid rod from point to point").clicked() {
+            if ui.button(tr("Add tube")).on_hover_text(tr("A solid rod from point to point")).clicked() {
                 app.tube_between(false);
             }
             if ui
-                .button("Add channel")
-                .on_hover_text("A hole object from point to point: cuts a channel (wiring, light pipes, drain paths)")
+                .button(tr("Add channel"))
+                .on_hover_text(tr("A hole object from point to point: cuts a channel (wiring, light pipes, drain paths)"))
                 .clicked()
             {
                 app.tube_between(true);
@@ -375,10 +381,10 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
         });
     }
     let any = app.measure.a.is_some() || !app.measure.pts.is_empty() || !app.measure.faces.is_empty() || app.measure.circle.is_some();
-    if any && ui.button("Clear").clicked() {
+    if any && ui.button(tr("Clear")).clicked() {
         app.measure.clear();
     }
-    ui.weak("Esc leaves the tool.");
+    ui.weak(tr("Esc leaves the tool."));
     ui.separator();
 }
 

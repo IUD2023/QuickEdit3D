@@ -3,6 +3,7 @@
 
 use crate::app::{App, Tool};
 use crate::expr::Kind;
+use crate::i18n::tr;
 use crate::paint_tool::PaintHover;
 use crate::ui::num;
 use egui::RichText;
@@ -255,7 +256,7 @@ impl App {
         let Some(id) = self.face_rt.obj else { return };
         let n = self.face_rt.count();
         if n == 0 {
-            self.error("Select some faces first");
+            self.error(tr("Select some faces first"));
             return;
         }
         let Some(o) = self.scene.get(id).cloned() else { return };
@@ -265,7 +266,7 @@ impl App {
         let m = &o.mesh.mesh;
         match op {
             0 => {
-                self.checkpoint("Extrude faces");
+                self.checkpoint(tr("Extrude faces"));
                 let out = faces::extrude(m, &sel, s.dist / k, s.along_normals);
                 let walls = out.triangles.len() - m.triangles.len();
                 let h = MeshHandle::new(out);
@@ -277,31 +278,31 @@ impl App {
                 // keep the same faces selected, so you can extrude again
                 self.face_rt = FaceRuntime { obj: Some(id), mesh_id: h.id, sel: new_sel, dirty: true, ..Default::default() };
                 self.report_cache = None;
-                self.info(format!("Moved {n} triangles {:+.2} mm", s.dist));
+                self.info(trf!("Moved {} triangles {} mm", n, format!("{:+.2}", s.dist)));
             }
             1 => {
-                self.checkpoint("Delete faces");
+                self.checkpoint(tr("Delete faces"));
                 let out = faces::delete(m, &sel);
                 if let Some(ob) = self.scene.get_mut(id) {
                     ob.mesh = MeshHandle::new(out);
                 }
                 self.report_cache = None;
-                self.info(format!("Deleted {n} triangles — the model now has an opening (Repair closes it)"));
+                self.info(trf!("Deleted {} triangles — the model now has an opening (Repair closes it)", n));
             }
             3 => {
-                self.checkpoint("Smooth faces");
+                self.checkpoint(tr("Smooth faces"));
                 let out = faces::smooth(m, &sel, 10);
                 self.face_swap_keep_selection(id, out);
-                self.info("Smoothed the selected area (press again to smooth more)");
+                self.info(tr("Smoothed the selected area (press again to smooth more)"));
             }
             4 => {
-                self.checkpoint("Flatten faces");
+                self.checkpoint(tr("Flatten faces"));
                 let out = faces::flatten(m, &sel);
                 self.face_swap_keep_selection(id, out);
-                self.info("Flattened the selected area");
+                self.info(tr("Flattened the selected area"));
             }
             5 => {
-                self.checkpoint("Paint faces");
+                self.checkpoint(tr("Paint faces"));
                 let c = s3d_core::paint::pack(self.settings.paint.color);
                 let c = if c == s3d_core::paint::pack(o.color) { 0 } else { c };
                 if let Some(ob) = self.scene.get_mut(id) {
@@ -314,7 +315,7 @@ impl App {
                     });
                 }
                 self.face_rt.dirty = true;
-                self.info(format!("Painted {n} triangles (colour from the Paint tool)"));
+                self.info(trf!("Painted {} triangles (colour from the Paint tool)", n));
             }
             6 => {
                 let Some(nl) = faces::average_normal(m, &sel) else { return };
@@ -326,24 +327,24 @@ impl App {
                 self.lay_flat(id, nw);
             }
             7 => {
-                self.checkpoint("Separate faces");
+                self.checkpoint(tr("Separate faces"));
                 let (rest, piece) = faces::separate(m, &sel);
                 if let Some(ob) = self.scene.get_mut(id) {
                     ob.mesh = MeshHandle::new(rest);
                 }
-                let name = self.scene.unique_name(&format!("{} piece", o.name));
+                let name = self.scene.unique_name(&trf!("{} piece", o.name.as_str()));
                 let nid = self.scene.add_object(name, piece, Transform { ..o.transform }, Some(o.color));
                 self.selection = vec![nid];
                 self.report_cache = None;
-                self.info("Separated — both parts are open where they were joined; Make solid or Repair closes them");
+                self.info(tr("Separated — both parts are open where they were joined; Make solid or Repair closes them"));
             }
             _ => {
-                self.checkpoint("Copy faces as solid");
+                self.checkpoint(tr("Copy faces as solid"));
                 let out = faces::copy_as_solid(m, &sel, s.thickness / k);
-                let name = self.scene.unique_name(&format!("{} piece", o.name));
+                let name = self.scene.unique_name(&trf!("{} piece", o.name.as_str()));
                 let nid = self.scene.add_object(name, out, Transform { ..o.transform }, Some(o.color));
                 self.selection = vec![nid];
-                self.info(format!("Copied the selection as a solid {:.2} mm thick", s.thickness));
+                self.info(trf!("Copied the selection as a solid {} mm thick", format!("{:.2}", s.thickness)));
             }
         }
     }
@@ -351,95 +352,95 @@ impl App {
 
 /// Right-hand panel.
 pub fn panel(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
-    ui.heading("Select faces");
+    ui.heading(tr("Select faces"));
     let n = app.face_rt.count();
     let s = &mut app.settings.faces;
     ui.horizontal(|ui| {
-        ui.selectable_value(&mut s.mode, SelMode::Fill, "Fill").on_hover_text("A face or smooth area, up to sharp edges");
-        ui.selectable_value(&mut s.mode, SelMode::Brush, "Brush").on_hover_text("Drag over the surface");
+        ui.selectable_value(&mut s.mode, SelMode::Fill, tr("Fill")).on_hover_text(tr("A face or smooth area, up to sharp edges"));
+        ui.selectable_value(&mut s.mode, SelMode::Brush, tr("Brush")).on_hover_text(tr("Drag over the surface"));
     });
     egui::Grid::new("facesel").num_columns(2).show(ui, |ui| match s.mode {
         SelMode::Brush => {
-            ui.label("Brush size");
+            ui.label(tr("Brush size"));
             ui.add(num(&mut s.radius, Kind::Length).speed(0.05).range(0.1..=200.0).suffix(" mm"));
             ui.end_row();
         }
         SelMode::Fill => {
-            ui.label("Stop at edges over");
+            ui.label(tr("Stop at edges over"));
             ui.add(egui::Slider::new(&mut s.angle, 1.0..=180.0).suffix("°").integer());
             ui.end_row();
         }
     });
-    ui.weak("Click or drag on a model to select; Shift removes. Drag off the model (or Alt+drag) to orbit.");
+    ui.weak(tr("Click or drag on a model to select; Shift removes. Drag off the model (or Alt+drag) to orbit."));
     ui.horizontal_wrapped(|ui| {
-        for (label, how) in [("All", 0u8), ("None", 1), ("Invert", 2), ("Grow", 3), ("Shrink", 4)] {
+        for (label, how) in [(tr("All"), 0u8), (tr("None"), 1), (tr("Invert"), 2), (tr("Grow"), 3), (tr("Shrink"), 4)] {
             if ui.small_button(label).clicked() {
                 app.face_select_all(how);
             }
         }
-        if ui.small_button("Refine").on_hover_text("Split big triangles so you can select finer areas").clicked() {
+        if ui.small_button(tr("Refine")).on_hover_text(tr("Split big triangles so you can select finer areas")).clicked() {
             if let Some(id) = app.face_rt.obj {
                 app.selection = vec![id];
                 app.refine_for_paint(ctx);
             }
         }
     });
-    ui.label(if n == 0 { "Nothing selected".to_string() } else { format!("{n} triangles selected") });
+    ui.label(if n == 0 { tr("Nothing selected").to_string() } else { trf!("{} triangles selected", n) });
     ui.add_space(4.0);
     let s = &mut app.settings.faces;
     let mut op = None;
     ui.add_enabled_ui(n > 0, |ui| {
-        ui.label(RichText::new("Extrude / push").strong());
+        ui.label(RichText::new(tr("Extrude / push")).strong());
         ui.horizontal(|ui| {
             ui.add(num(&mut s.dist, Kind::Length).speed(0.05).range(-500.0..=500.0).suffix(" mm"))
-                .on_hover_text("Positive pulls the area out, negative pushes it in");
-            if ui.button("Extrude").clicked() {
+                .on_hover_text(tr("Positive pulls the area out, negative pushes it in"));
+            if ui.button(tr("Extrude")).clicked() {
                 op = Some(0);
             }
         });
         ui.horizontal(|ui| {
-            ui.radio_value(&mut s.along_normals, false, "Straight")
-                .on_hover_text("Everything moves along the average direction (keeps the shape)");
-            ui.radio_value(&mut s.along_normals, true, "Along the surface")
-                .on_hover_text("Every point moves along its own normal (an offset; good on curved areas)");
+            ui.radio_value(&mut s.along_normals, false, tr("Straight"))
+                .on_hover_text(tr("Everything moves along the average direction (keeps the shape)"));
+            ui.radio_value(&mut s.along_normals, true, tr("Along the surface"))
+                .on_hover_text(tr("Every point moves along its own normal (an offset; good on curved areas)"));
         });
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            if ui.button("Copy as solid").on_hover_text("A new object: the selected surface, thickened inwards").clicked() {
+            if ui.button(tr("Copy as solid")).on_hover_text(tr("A new object: the selected surface, thickened inwards")).clicked() {
                 op = Some(2);
             }
             ui.add(num(&mut s.thickness, Kind::Length).speed(0.05).range(0.1..=100.0).suffix(" mm"));
         });
         ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Smooth").on_hover_text("Even out bumps in the area (its edge stays put); press again for more").clicked() {
+            if ui.button(tr("Smooth")).on_hover_text(tr("Even out bumps in the area (its edge stays put); press again for more")).clicked() {
                 op = Some(3);
             }
-            if ui.button("Flatten").on_hover_text("Press the area onto its best-fitting plane").clicked() {
+            if ui.button(tr("Flatten")).on_hover_text(tr("Press the area onto its best-fitting plane")).clicked() {
                 op = Some(4);
             }
-            if ui.button("Paint").on_hover_text("Paint the area with the Paint tool's colour (for multi-colour prints)").clicked() {
+            if ui.button(tr("Paint")).on_hover_text(tr("Paint the area with the Paint tool's colour (for multi-colour prints)")).clicked() {
                 op = Some(5);
             }
-            if ui.button("Lay flat on this").on_hover_text("Turn the object so this area rests on the plate").clicked() {
+            if ui.button(tr("Lay flat on this")).on_hover_text(tr("Turn the object so this area rests on the plate")).clicked() {
                 op = Some(6);
             }
         });
         ui.horizontal_wrapped(|ui| {
             if ui
-                .button("Separate")
-                .on_hover_text("Split the area off as its own object (both are left open; Make solid closes them)")
+                .button(tr("Separate"))
+                .on_hover_text(tr("Split the area off as its own object (both are left open; Make solid closes them)"))
                 .clicked()
             {
                 op = Some(7);
             }
-            if ui.button("Delete faces").on_hover_text("Leaves an opening (Repair fills it) — handy for cleaning scans").clicked() {
+            if ui.button(tr("Delete faces")).on_hover_text(tr("Leaves an opening (Repair fills it) — handy for cleaning scans")).clicked() {
                 op = Some(1);
             }
         });
         let c = app.settings.paint.color;
         ui.horizontal(|ui| {
-            ui.weak("Paint colour:");
+            ui.weak(tr("Paint colour:"));
             let mut c32 = egui::Color32::from_rgb(c[0], c[1], c[2]);
             if ui.color_edit_button_srgba(&mut c32).changed() {
                 app.settings.paint.color = [c32.r(), c32.g(), c32.b(), 255];
@@ -449,7 +450,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     if let Some(op) = op {
         app.face_edit(op);
     }
-    if ui.button("Done").clicked() {
+    if ui.button(tr("Done")).clicked() {
         app.tool = Tool::Select;
     }
     ui.separator();

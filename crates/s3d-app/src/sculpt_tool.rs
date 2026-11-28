@@ -3,6 +3,7 @@
 
 use crate::app::{App, Tool};
 use crate::expr::Kind;
+use crate::i18n::tr;
 use crate::paint_tool::PaintHover;
 use crate::ui::num;
 use egui::RichText;
@@ -225,7 +226,7 @@ impl App {
         if !self.sculpt_target(h.id) {
             return;
         }
-        self.checkpoint("Sculpt");
+        self.checkpoint(tr("Sculpt"));
         let rt = &mut self.sculpt_rt;
         rt.stroke = true;
         if !rt.unpushed {
@@ -336,35 +337,35 @@ impl App {
 
 /// Right-hand panel.
 pub fn panel(app: &mut App, ui: &mut egui::Ui) {
-    ui.heading("Sculpt");
+    ui.heading(tr("Sculpt"));
     let s = &mut app.settings.sculpt;
     ui.horizontal_wrapped(|ui| {
         for (b, name, tip) in [
-            (SculptBrush::Draw, "Draw", "Push the surface out (Shift: in)"),
-            (SculptBrush::Inflate, "Inflate", "Puff it up along its own curvature (Shift: deflate)"),
-            (SculptBrush::Smooth, "Smooth", "Even out bumps (or hold Ctrl with any brush)"),
-            (SculptBrush::Flatten, "Flatten", "Press the area flat"),
-            (SculptBrush::Grab, "Grab", "Pull a patch along with the pointer"),
+            (SculptBrush::Draw, tr("Draw"), tr("Push the surface out (Shift: in)")),
+            (SculptBrush::Inflate, tr("Inflate"), tr("Puff it up along its own curvature (Shift: deflate)")),
+            (SculptBrush::Smooth, tr("Smooth"), tr("Even out bumps (or hold Ctrl with any brush)")),
+            (SculptBrush::Flatten, tr("Flatten"), tr("Press the area flat")),
+            (SculptBrush::Grab, tr("Grab"), tr("Pull a patch along with the pointer")),
         ] {
             ui.selectable_value(&mut s.brush, b, name).on_hover_text(tip);
         }
     });
     egui::Grid::new("sculpt").num_columns(2).show(ui, |ui| {
-        ui.label("Size");
-        ui.add(num(&mut s.radius, Kind::Length).speed(0.05).range(0.2..=500.0).suffix(" mm")).on_hover_text("Brush radius");
+        ui.label(tr("Size"));
+        ui.add(num(&mut s.radius, Kind::Length).speed(0.05).range(0.2..=500.0).suffix(" mm")).on_hover_text(tr("Brush radius"));
         ui.end_row();
-        ui.label("Strength");
+        ui.label(tr("Strength"));
         ui.add(egui::Slider::new(&mut s.strength, 0.05..=1.0).max_decimals(2));
         ui.end_row();
     });
-    ui.checkbox(&mut s.mirror_x, "Mirror left / right (X)").on_hover_text("Every stroke is repeated on the other side of the object");
-    ui.checkbox(&mut s.detail, "Add detail under the brush")
-        .on_hover_text("Splits big triangles as you sculpt, so even simple shapes deform smoothly");
-    ui.weak("Drag on a model to sculpt; drag off it (or Alt+drag) to orbit. Shift reverses Draw / Inflate, Ctrl smooths. Ctrl+Z undoes a stroke.");
+    ui.checkbox(&mut s.mirror_x, tr("Mirror left / right (X)")).on_hover_text(tr("Every stroke is repeated on the other side of the object"));
+    ui.checkbox(&mut s.detail, tr("Add detail under the brush"))
+        .on_hover_text(tr("Splits big triangles as you sculpt, so even simple shapes deform smoothly"));
+    ui.weak(tr("Drag on a model to sculpt; drag off it (or Alt+drag) to orbit. Shift reverses Draw / Inflate, Ctrl smooths. Ctrl+Z undoes a stroke."));
     if let Some(o) = app.sculpt_rt.hover.and_then(|h| app.scene.get(h.id)) {
-        ui.weak(format!("{}: {} triangles", o.name, o.mesh.mesh.triangles.len()));
+        ui.weak(trf!("{}: {} triangles", o.name, o.mesh.mesh.triangles.len()));
     }
-    if ui.button(RichText::new("Done")).clicked() {
+    if ui.button(RichText::new(tr("Done"))).clicked() {
         app.tool = Tool::Select;
     }
     ui.separator();
