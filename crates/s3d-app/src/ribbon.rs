@@ -911,11 +911,11 @@ fn view_tab(app: &mut App, ui: &mut Ui) {
         egui::Popup::menu(&r).show(|ui| {
             for (n, v) in [
                 (n_("Front (1)"), ViewPreset::Front),
-                (n_("Back"), ViewPreset::Back),
-                (n_("Left"), ViewPreset::Left),
+                (n_("view|Back"), ViewPreset::Back),
+                (n_("view|Left"), ViewPreset::Left),
                 (n_("Right (3)"), ViewPreset::Right),
                 (n_("Top (7)"), ViewPreset::Top),
-                (n_("Bottom"), ViewPreset::Bottom),
+                (n_("view|Bottom"), ViewPreset::Bottom),
                 (n_("Isometric (0)"), ViewPreset::Iso),
             ] {
                 if ui.button(tr(n)).clicked() {
@@ -933,7 +933,7 @@ fn view_tab(app: &mut App, ui: &mut Ui) {
         for (icon, label, on, tip) in [
             ("sparkles", n_("Smooth shading"), &mut s.smooth_shading, n_("Smooth shading; sharp edges stay sharp (Shift+S)")),
             ("grid-2x2", n_("Wireframe"), &mut s.wireframe, n_("Show the triangles (Shift+W)")),
-            ("layout-grid", n_("Plate"), &mut s.show_plate, n_("Build plate and grid")),
+            ("layout-grid", n_("view|Plate"), &mut s.show_plate, n_("Build plate and grid")),
             ("ratio", n_("Sizes"), &mut s.show_dimensions, n_("Dimensions of the selection")),
             ("triangle-alert", n_("Problems"), &mut s.show_problems, n_("Show holes and inside-out faces in red")),
             ("layers", n_("X-ray"), &mut s.see_through, n_("See through objects overlapping the selection")),

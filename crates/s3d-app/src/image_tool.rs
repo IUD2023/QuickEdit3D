@@ -365,7 +365,7 @@ pub fn settings(app: &mut App, ui: &mut egui::Ui) {
     });
     if mode == ImageMode::Lithophane {
         row(ui, |ui| {
-            ui.label(tr("Frame"));
+            ui.label(tr("lithophane|Frame"));
             ui.add(num(&mut s.frame, Kind::Length).speed(0.1).range(0.0..=50.0).suffix(" mm"));
         });
     }

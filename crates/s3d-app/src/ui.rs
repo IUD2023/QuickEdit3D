@@ -416,7 +416,7 @@ fn list_rows(app: &App) -> Vec<Row> {
                 let folded = app.collapsed.contains(&g);
                 rows.push(Row::Group {
                     g,
-                    name: app.scene.group_name(g).unwrap_or(tr("Group")).to_string(),
+                    name: app.scene.group_name(g).unwrap_or(tr("name|Group")).to_string(),
                     ids: members.iter().map(|m| m.id).collect(),
                     folded,
                     vis: members.iter().all(|m| m.visible),
@@ -1021,7 +1021,7 @@ pub fn op_settings(app: &mut App, ui: &mut egui::Ui, kind: PreviewKind) {
                     .on_hover_text(tr("Distance between fins: how far the ceiling bridges between them"));
             });
             row(ui, |ui| {
-                ui.label(tr("Top"));
+                ui.label(tr("fin|Top"));
                 ui.add(num(&mut t.fin_top, Kind::Length).speed(0.05).range(0.0..=50.0).suffix(" mm")).on_hover_text(
                     tr("Each fin flares out (at 45°, so it prints) to this width just under the ceiling, holding it up across a wide strip. \
                      At or below the fin thickness: straight fins"),
@@ -1285,7 +1285,7 @@ fn cut_settings(app: &mut App, ui: &mut egui::Ui) {
     let c = &mut app.cut.conn;
     row(ui, |ui| {
         ui.label(tr("Connectors"));
-        ui.selectable_value(&mut c.kind, ConnectorKind::None, tr("None"));
+        ui.selectable_value(&mut c.kind, ConnectorKind::None, tr("connectors|None"));
         ui.selectable_value(&mut c.kind, ConnectorKind::Pegs, tr("Pegs")).on_hover_text(tr("Pegs on the lower part, matching holes in the upper part"));
         ui.selectable_value(&mut c.kind, ConnectorKind::Dowels, tr("Dowels")).on_hover_text(tr("Holes in both parts and separate dowel pins"));
     });
@@ -1748,7 +1748,7 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut c.kind, ConnectorKind::Pegs, tr("Pegs")).on_hover_text(tr("Pegs on one piece, holes in the next"));
                     ui.selectable_value(&mut c.kind, ConnectorKind::Dowels, tr("Dowels")).on_hover_text(tr("Holes in both pieces and separate pins"));
-                    ui.selectable_value(&mut c.kind, ConnectorKind::None, tr("None")).on_hover_text(tr("Flat cuts, to glue"));
+                    ui.selectable_value(&mut c.kind, ConnectorKind::None, tr("connectors|None")).on_hover_text(tr("Flat cuts, to glue"));
                 });
                 ui.end_row();
                 if c.kind != ConnectorKind::None {
@@ -1802,6 +1802,15 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
             });
             ui.label(tr("A fast, open 3D Builder-style mesh editor written in Rust."));
             ui.label(tr("Booleans: boolmesh · UI: egui + wgpu"));
+            ui.separator();
+            ui.label(tr("This is a fork of Simply3D by p3tr0s, based on its version 0.4.3, with translations and fixes. Free software under the GPL v3 or later."));
+            ui.horizontal(|ui| {
+                for (text, url) in [(tr("Original project"), "https://github.com/p3tr0s/Simply3D"), (tr("This fork"), "https://github.com/jpribil/Simply3D")] {
+                    if ui.link(text).on_hover_text(url).clicked() {
+                        let _ = crate::updates::open_url(url);
+                    }
+                }
+            });
             if !app.viewport_ok {
                 ui.colored_label(Color32::RED, tr("GPU renderer unavailable"));
             }
@@ -1973,7 +1982,7 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                     ui.label(tr("Head"));
                     ui.horizontal_wrapped(|ui| {
                         for (h, name) in Head::ALL {
-                            if ui.selectable_value(&mut f.head, h, tr(name)).changed() {
+                            if ui.selectable_value(&mut f.head, h, if h == Head::None { tr("head|None") } else { tr(name) }).changed() {
                                 f.reset_head();
                             }
                         }
@@ -2109,10 +2118,10 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                 ui.label(tr("Lid"));
                 ui.horizontal(|ui| {
                     for (k, n, tip) in [
-                        (LidKind::Snap, tr("Snap"), tr("A lid with a lip that clicks into a groove inside the walls")),
+                        (LidKind::Snap, tr("lid|Snap"), tr("A lid with a lip that clicks into a groove inside the walls")),
                         (LidKind::Slide, tr("Slide"), tr("A plate that slides in along grooves from the +X end")),
                         (LidKind::Hinged, tr("Hinged"), tr("Pin hinge along the back; the pin is included (or use 1.75 mm filament)")),
-                        (LidKind::None, tr("None"), tr("Just the box")),
+                        (LidKind::None, tr("lid|None"), tr("Just the box")),
                     ] {
                         ui.selectable_value(&mut e.lid, k, n).on_hover_text(tip);
                     }
@@ -2199,7 +2208,7 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                     }
                 });
                 ui.end_row();
-                ui.label(tr("Top"));
+                ui.label(tr("brick|Top"));
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut b.studs, true, tr("Studs"));
                     ui.selectable_value(&mut b.studs, false, tr("Smooth (tile)"));

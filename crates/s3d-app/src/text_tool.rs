@@ -568,9 +568,9 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
             ui.end_row();
             ui.label(tr("Align"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut t.align, 0, tr("Left"));
+                ui.selectable_value(&mut t.align, 0, tr("align|Left"));
                 ui.selectable_value(&mut t.align, 1, tr("Centre"));
-                ui.selectable_value(&mut t.align, 2, tr("Right"));
+                ui.selectable_value(&mut t.align, 2, tr("align|Right"));
             });
             ui.end_row();
         }

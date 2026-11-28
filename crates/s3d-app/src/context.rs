@@ -27,7 +27,7 @@ pub fn object_menu(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     let many = n >= 2;
     // what this menu is about
     let title = match (app.selected_group(), n) {
-        (Some(g), _) => format!("🗀 {}", app.scene.group_name(g).unwrap_or(tr("Group"))),
+        (Some(g), _) => format!("🗀 {}", app.scene.group_name(g).unwrap_or(tr("name|Group"))),
         (None, 1) => app.scene.get(app.selection[0]).map(|o| o.name.clone()).unwrap_or_default(),
         _ => trf!("{} objects", n),
     };

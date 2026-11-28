@@ -58,12 +58,14 @@ fn state() -> &'static RwLock<State> {
 }
 
 /// The translation of an English text in the current language (the text itself if
-/// there's none).
+/// there's none). A text that means different things in different places carries its
+/// context before a `|`: `tr("lid|Snap")` is translated as its own text and shows as
+/// "Snap" in English.
 pub fn tr(s: &str) -> &str {
     let st = state().read().unwrap_or_else(|e| e.into_inner());
     match st.map.get(s) {
         Some(&t) => t,
-        None => s,
+        None => s.split_once('|').map_or(s, |(_, text)| text),
     }
 }
 
@@ -292,6 +294,12 @@ mod tests {
     use std::collections::BTreeSet;
 
     #[test]
+    fn context_is_not_shown() {
+        assert_eq!(tr("lid|Snap"), "Snap");
+        assert_eq!(tr("Snap"), "Snap");
+    }
+
+    #[test]
     fn fill_places_values() {
         assert_eq!(fill("Saved {} in {}s", &["a".into(), "2".into()]), "Saved a in 2s");
         assert_eq!(fill("{2} then {1}", &["a".into(), "b".into()]), "b then a");
@@ -395,7 +403,7 @@ mod tests {
             let mut en = parse(EN_JSON).unwrap_or_default();
             en.code = "en".into();
             en.name = "English".into();
-            en.texts = marked.iter().map(|k| (k.clone(), k.clone())).collect();
+            en.texts = marked.iter().map(|k| (k.clone(), k.split_once('|').map_or(k.as_str(), |(_, t)| t).to_string())).collect();
             std::fs::write(dir.join("en.json"), serde_json::to_string_pretty(&en).unwrap() + "\n").unwrap();
             for (code, text) in BUILT_IN {
                 let mut f = parse(text).unwrap();

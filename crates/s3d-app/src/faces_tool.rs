@@ -373,7 +373,7 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui, ctx: &egui::Context) {
     });
     ui.weak(tr("Click or drag on a model to select; Shift removes. Drag off the model (or Alt+drag) to orbit."));
     ui.horizontal_wrapped(|ui| {
-        for (label, how) in [(tr("All"), 0u8), (tr("None"), 1), (tr("Invert"), 2), (tr("Grow"), 3), (tr("Shrink"), 4)] {
+        for (label, how) in [(tr("All"), 0u8), (tr("select|None"), 1), (tr("Invert"), 2), (tr("Grow"), 3), (tr("Shrink"), 4)] {
             if ui.small_button(label).clicked() {
                 app.face_select_all(how);
             }

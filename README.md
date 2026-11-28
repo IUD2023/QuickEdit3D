@@ -244,6 +244,7 @@ The interface texts are written in English in the code. A language is a JSON fil
 - **Your own files:** put them in a `lang` folder next to the program (portable) or in the settings folder (Windows: `%APPDATA%\Simply3D\data\lang`, Linux: `~/.local/share/simply3d/lang`). A file whose `code` matches a built-in language overrides its texts one by one; any other `code` adds a new language to the list. Missing or empty texts fall back to English.
 - **Settings ▸ Language ▸ Create a file to translate** writes the current language with every text (empty where there's no translation yet) and opens the folder. Edit it in any text editor, then press **Reload**.
 - `{}` marks a value the program fills in (a number, a file name); keep each one. A translation may reorder them as `{1}`, `{2}`….
+- A key like `lid|Snap` carries a context before the `|` (the same English word means something else elsewhere); translate only the part after it.
 - For developers: texts are marked with `tr("…")`, `trf!("… {} …", x)` or `n_("…")`. After changing texts, `S3D_UPDATE_LANG=1 cargo test -p s3d-app lang_files` updates `en.json` and adds empty entries to the built-in languages; `cargo test` fails while any built-in language is missing a text.
 
 ## License

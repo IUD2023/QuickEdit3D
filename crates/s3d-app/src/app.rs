@@ -1384,7 +1384,7 @@ impl App {
         // copies of a group form a new group
         for (g, ids) in groups {
             if ids.len() >= 2 {
-                let name = self.scene.group_name(g).map(|n| trf!("{} copy", n)).unwrap_or_else(|| tr("Group").into());
+                let name = self.scene.group_name(g).map(|n| trf!("{} copy", n)).unwrap_or_else(|| tr("name|Group").into());
                 self.scene.group(&ids, name);
             }
         }
