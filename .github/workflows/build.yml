@@ -17,7 +17,7 @@ jobs:
       # C runtime built into the exe: runs on any 64-bit Windows 10/11 PC as is
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Test
@@ -30,13 +30,13 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/simply3d.exe, LICENSE dist/
           Compress-Archive dist/* Simply3D-windows-x64.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Simply3D-windows-x64
           path: Simply3D-windows-x64.zip
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: Simply3D-windows-x64.zip
 
@@ -45,7 +45,7 @@ jobs:
     # newer (Ubuntu 22.04+, Debian 12+, Fedora 36+, Mint 21+, Arch, ...)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: System libraries
         run: |
           sudo apt-get update
@@ -65,13 +65,13 @@ jobs:
           cp crates/s3d-app/icons/logo.png dist/Simply3D/simply3d.png
           chmod +x dist/Simply3D/simply3d dist/Simply3D/install.sh
           tar -C dist -czf Simply3D-linux-x64.tar.gz Simply3D
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Simply3D-linux-x64
           path: Simply3D-linux-x64.tar.gz
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: Simply3D-linux-x64.tar.gz
 
@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     concurrency: release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Is this version new?
         id: v
         env:
@@ -101,7 +101,7 @@ jobs:
             echo "new=true" >> "$GITHUB_OUTPUT"
             echo "v$v is new: publishing it"
           fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: steps.v.outputs.new == 'true'
         with:
           path: dist
