@@ -2,6 +2,7 @@
 
 use crate::app::{App, DragMode, GizmoKind, LeftDrag, Tool};
 use crate::camera::ViewPreset;
+use crate::i18n::{n_, tr};
 use crate::preview::PreviewKind;
 use crate::render::{CameraUniform, DrawItem, LineVertex, ViewportFrame};
 use crate::text_tool::{TextHover, TextMode};
@@ -355,7 +356,7 @@ pub fn viewport(app: &mut App, ui: &mut egui::Ui) {
         if matches!(app.drag, DragMode::Move { .. }) {
             app.commit_drag_move();
             if let Some(l) = app.drag_label.take() {
-                app.note(format!("Moved {l}"));
+                app.note(trf!("Moved {}", l));
             }
         }
         app.drag = DragMode::None;
@@ -510,7 +511,7 @@ pub fn viewport(app: &mut App, ui: &mut egui::Ui) {
         painter.text(
             rect.center(),
             egui::Align2::CENTER_CENTER,
-            "GPU renderer unavailable",
+            tr("GPU renderer unavailable"),
             egui::FontId::proportional(18.0),
             Color32::RED,
         );
@@ -600,9 +601,9 @@ fn run_gizmo(app: &mut App, ui: &mut egui::Ui, view: &View, viewport_hovered: bo
             app.gizmo_start = app.selection.iter().filter_map(|id| app.scene.get(*id)).map(|o| (o.id, o.transform)).collect();
             app.gizmo_start_bounds = app.selection_bounds();
             let label = match result {
-                GizmoResult::Translation { .. } => "Move",
-                GizmoResult::Scale { .. } => "Scale",
-                _ => "Rotate",
+                GizmoResult::Translation { .. } => n_("Move"),
+                GizmoResult::Scale { .. } => n_("Scale"),
+                _ => n_("Rotate"),
             };
             app.checkpoint(label);
             app.gizmo_dragging = true;
@@ -1212,43 +1213,43 @@ fn overlays(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, view: &View) {
     // tool hint
     let hint = match app.tool {
         Tool::Measure => Some(match app.measure.mode {
-            crate::app::MeasureMode::Points => "Measure: click two points",
-            crate::app::MeasureMode::Angle => "Angle: click three points",
-            crate::app::MeasureMode::Faces => "Faces: click two flat faces",
-            crate::app::MeasureMode::Circle => "Hole / pin: click a round surface",
+            crate::app::MeasureMode::Points => tr("Measure: click two points"),
+            crate::app::MeasureMode::Angle => tr("Angle: click three points"),
+            crate::app::MeasureMode::Faces => tr("Faces: click two flat faces"),
+            crate::app::MeasureMode::Circle => tr("Hole / pin: click a round surface"),
         }),
-        Tool::LayFlat => Some("Lay flat: click the face that should touch the plate (Shift+click to lay more) · L or Esc to stop"),
-        Tool::Cut => Some("Cut: set the plane in the bar below, Enter to cut"),
+        Tool::LayFlat => Some(tr("Lay flat: click the face that should touch the plate (Shift+click to lay more) · L or Esc to stop")),
+        Tool::Cut => Some(tr("Cut: set the plane in the bar below, Enter to cut")),
         Tool::Text => Some(match app.settings.text.mode {
-            TextMode::Object => "Text: click the plate or a face to place it · Shift+click to place more",
-            TextMode::Emboss => "Emboss: click a face · Shift+click to do more",
-            TextMode::Engrave => "Engrave: click a face · Shift+click to do more",
+            TextMode::Object => tr("Text: click the plate or a face to place it · Shift+click to place more"),
+            TextMode::Emboss => tr("Emboss: click a face · Shift+click to do more"),
+            TextMode::Engrave => tr("Engrave: click a face · Shift+click to do more"),
         }),
         Tool::Image => Some(match app.settings.image.place {
-            TextMode::Object => "Picture: click the plate or a face to place it · Shift+click to place more",
-            TextMode::Emboss => "Emboss picture: click a face · Shift+click to do more",
-            TextMode::Engrave => "Engrave picture: click a face · Shift+click to do more",
+            TextMode::Object => tr("Picture: click the plate or a face to place it · Shift+click to place more"),
+            TextMode::Emboss => tr("Emboss picture: click a face · Shift+click to do more"),
+            TextMode::Engrave => tr("Engrave picture: click a face · Shift+click to do more"),
         }),
         Tool::Paint => Some(match app.settings.paint.mode {
-            crate::paint_tool::PaintMode::Brush => "Paint: drag on the model · drag off it to orbit · Ctrl+click picks a colour",
-            crate::paint_tool::PaintMode::Fill => "Fill: click a face · Ctrl+click picks a colour",
-            crate::paint_tool::PaintMode::Triangle => "Paint triangles: click or drag · Ctrl+click picks a colour",
+            crate::paint_tool::PaintMode::Brush => tr("Paint: drag on the model · drag off it to orbit · Ctrl+click picks a colour"),
+            crate::paint_tool::PaintMode::Fill => tr("Fill: click a face · Ctrl+click picks a colour"),
+            crate::paint_tool::PaintMode::Triangle => tr("Paint triangles: click or drag · Ctrl+click picks a colour"),
         }),
         Tool::Faces => Some(match app.settings.faces.mode {
-            crate::faces_tool::SelMode::Fill => "Select faces: click an area · Shift+click removes",
-            crate::faces_tool::SelMode::Brush => "Select faces: drag on the model · Shift removes · drag off it to orbit",
+            crate::faces_tool::SelMode::Fill => tr("Select faces: click an area · Shift+click removes"),
+            crate::faces_tool::SelMode::Brush => tr("Select faces: drag on the model · Shift removes · drag off it to orbit"),
         }),
         Tool::Texture => Some(match app.settings.texture.area {
-            crate::texture_tool::TexArea::Whole => "Texture: click the object",
-            crate::texture_tool::TexArea::Fill => "Texture: click an area · Shift+click removes",
-            crate::texture_tool::TexArea::Brush => "Texture: drag over the area · Shift removes",
+            crate::texture_tool::TexArea::Whole => tr("Texture: click the object"),
+            crate::texture_tool::TexArea::Fill => tr("Texture: click an area · Shift+click removes"),
+            crate::texture_tool::TexArea::Brush => tr("Texture: drag over the area · Shift removes"),
         }),
-        Tool::Sculpt => Some("Sculpt: drag on the model · Shift reverses · Ctrl smooths · drag off it to orbit"),
+        Tool::Sculpt => Some(tr("Sculpt: drag on the model · Shift reverses · Ctrl smooths · drag off it to orbit")),
         Tool::Sketch => Some(crate::sketch_tool::hint(app)),
         Tool::Select => None,
     };
     if let Some(pl) = &app.placing {
-        let t = format!("Click the plate or a face to place {} · C: plate centre · Enter: beside the others · Esc: cancel", pl.name);
+        let t = trf!("Click the plate or a face to place {} · C: plate centre · Enter: beside the others · Esc: cancel", pl.name);
         label(p, rect.center_top() + egui::vec2(0.0, 18.0), t, Color32::WHITE);
         // the same as buttons, for touch and mouse-only use
         let ctx = ui.ctx().clone();
@@ -1258,13 +1259,13 @@ fn overlays(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, view: &View) {
             .order(egui::Order::Foreground)
             .show(&ctx, |ui| {
                 ui.horizontal(|ui| {
-                    if ui.button("Plate centre").clicked() {
+                    if ui.button(tr("Plate centre")).clicked() {
                         app.commit_placing(crate::app::PlaceAt::Centre);
                     }
-                    if ui.button("Beside the others").clicked() {
+                    if ui.button(tr("Beside the others")).clicked() {
                         app.commit_placing(crate::app::PlaceAt::Beside);
                     }
-                    if ui.button("Cancel").clicked() {
+                    if ui.button(tr("Cancel")).clicked() {
                         app.cancel_placing();
                     }
                 });
@@ -1290,8 +1291,12 @@ fn overlays(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, view: &View) {
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(format!("Isolated — {n} other object{} hidden", if n == 1 { "" } else { "s" }));
-                        if ui.small_button("Show them (I)").clicked() {
+                        ui.label(if n == 1 {
+                            trf!("Isolated — {} other object hidden", n)
+                        } else {
+                            trf!("Isolated — {} other objects hidden", n)
+                        });
+                        if ui.small_button(tr("Show them (I)")).clicked() {
                             app.toggle_isolate();
                         }
                     });
@@ -1331,7 +1336,6 @@ fn plate_warnings(app: &mut App, ui: &mut egui::Ui, view: &View) {
     if off.is_empty() && below.is_empty() && broken.is_empty() {
         return;
     }
-    let n = |v: &Vec<s3d_core::ObjectId>| if v.len() == 1 { "1 object".to_string() } else { format!("{} objects", v.len()) };
     let dark = app.settings.dark;
     let (fill, warn) = if dark {
         (Color32::from_rgba_unmultiplied(70, 52, 20, 240), Color32::from_rgb(255, 200, 120))
@@ -1351,34 +1355,34 @@ fn plate_warnings(app: &mut App, ui: &mut egui::Ui, view: &View) {
                 };
                 if !broken.is_empty() {
                     ui.horizontal(|ui| {
-                        line(ui, format!("{} need repair", n(&broken)));
-                        if ui.small_button("Repair").on_hover_text("Close holes, fix flipped and broken faces").clicked() {
+                        line(ui, if broken.len() == 1 { tr("1 object needs repair").into() } else { trf!("{} objects need repair", broken.len()) });
+                        if ui.small_button(tr("Repair")).on_hover_text(tr("Close holes, fix flipped and broken faces")).clicked() {
                             app.selection = broken.clone();
                             app.repair_selected(&ctx);
                         }
-                        if ui.small_button("Select").clicked() {
+                        if ui.small_button(tr("Select")).clicked() {
                             app.selection = broken.clone();
                         }
                     });
                 }
                 if !off.is_empty() {
                     ui.horizontal(|ui| {
-                        line(ui, format!("{} outside the build plate", n(&off)));
-                        if ui.small_button("Move onto plate").clicked() {
+                        line(ui, if off.len() == 1 { tr("1 object outside the build plate").into() } else { trf!("{} objects outside the build plate", off.len()) });
+                        if ui.small_button(tr("Move onto plate")).clicked() {
                             app.fit_onto_plate(&off);
                         }
-                        if ui.small_button("Select").clicked() {
+                        if ui.small_button(tr("Select")).clicked() {
                             app.selection = off.clone();
                         }
                     });
                 }
                 if !below.is_empty() {
                     ui.horizontal(|ui| {
-                        line(ui, format!("{} below the plate", n(&below)));
-                        if ui.small_button("Drop to plate").clicked() {
+                        line(ui, if below.len() == 1 { tr("1 object below the plate").into() } else { trf!("{} objects below the plate", below.len()) });
+                        if ui.small_button(tr("Drop to plate")).clicked() {
                             app.drop_ids(&below);
                         }
-                        if ui.small_button("Select").clicked() {
+                        if ui.small_button(tr("Select")).clicked() {
                             app.selection = below.clone();
                         }
                     });
@@ -1540,9 +1544,14 @@ fn update_move(app: &mut App, view: &View, p: Pos2, shift: bool, ctrl: bool) {
     app.drag_label = Some(if vertical {
         format!("ΔZ {:+.*} mm", dec, delta.z)
     } else if delta.z.abs() > 1e-4 {
-        format!("ΔX {:+.*}  ΔY {:+.*}  on top (Z {:.*})", dec, delta.x, dec, delta.y, dec, bounds.min.z + delta.z)
+        trf!(
+            "ΔX {}  ΔY {}  on top (Z {})",
+            format!("{:+.*}", dec, delta.x),
+            format!("{:+.*}", dec, delta.y),
+            format!("{:.*}", dec, bounds.min.z + delta.z)
+        )
     } else {
-        format!("ΔX {:+.*}  ΔY {:+.*} mm  ·  type a distance for an exact move", dec, delta.x, dec, delta.y)
+        trf!("ΔX {}  ΔY {} mm  ·  type a distance for an exact move", format!("{:+.*}", dec, delta.x), format!("{:+.*}", dec, delta.y))
     });
 }
 
@@ -1605,7 +1614,7 @@ fn drag_overlays(app: &App, ui: &egui::Ui, p: &egui::Painter) {
                 let c = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
                 p.extend(Shape::dashed_line(&c, Stroke::new(1.0, stroke), 6.0, 4.0));
             }
-            let hint = if window { "inside" } else { "touching" };
+            let hint = if window { tr("inside") } else { tr("touching") };
             p.text(end + egui::vec2(10.0, 10.0), egui::Align2::LEFT_TOP, hint, egui::FontId::proportional(12.0), stroke);
         }
     }
@@ -1663,7 +1672,7 @@ fn bottom_bars(app: &mut App, ui: &mut egui::Ui, view: &View) {
 fn section_bar(app: &mut App, ui: &mut egui::Ui) {
     let b = app.scene.bounds();
     ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("▣ Section").strong());
+        ui.label(egui::RichText::new(format!("▣ {}", tr("Section"))).strong());
         for (a, n) in ["X", "Y", "Z"].iter().enumerate() {
             if ui.selectable_label(app.section.axis == a, *n).clicked() && app.section.axis != a {
                 app.section.axis = a;
@@ -1676,8 +1685,8 @@ fn section_bar(app: &mut App, ui: &mut egui::Ui) {
         let (lo, hi) = if b.is_empty() { (-100.0, 100.0) } else { (b.min[a] - 1.0, b.max[a] + 1.0) };
         ui.spacing_mut().slider_width = 220.0;
         ui.add(egui::Slider::new(&mut app.section.offset, lo..=hi).suffix(" mm").max_decimals(2));
-        ui.toggle_value(&mut app.section.flip, "Flip side").on_hover_text("Look at the other half");
-        if ui.small_button("✖").on_hover_text("Close section view (X)").clicked() {
+        ui.toggle_value(&mut app.section.flip, tr("Flip side")).on_hover_text(tr("Look at the other half"));
+        if ui.small_button("✖").on_hover_text(tr("Close section view (X)")).clicked() {
             app.section.enabled = false;
         }
     });
@@ -1691,7 +1700,7 @@ fn preview_bar(app: &mut App, ui: &mut egui::Ui, width: f32) {
     ui.vertical(|ui| {
         // the operation's settings, so the side panel isn't needed
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(kind.name()).strong());
+            ui.label(egui::RichText::new(tr(kind.name())).strong());
             ui.add_space(6.0);
             crate::ui::op_settings(app, ui, kind);
         });
@@ -1712,7 +1721,7 @@ fn preview_bar(app: &mut App, ui: &mut egui::Ui, width: f32) {
                     let bar = egui::ProgressBar::new(f).desired_width(140.0).show_percentage();
                     ui.add(if f <= 0.0 { bar.animate(true) } else { bar });
                     if p.apply_when_ready {
-                        ui.weak("applies when done");
+                        ui.weak(tr("applies when done"));
                     }
                 } else if !fresh {
                     ui.spinner();
@@ -1721,10 +1730,10 @@ fn preview_bar(app: &mut App, ui: &mut egui::Ui, width: f32) {
                 }
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Cancel").on_hover_text("Esc").clicked() {
+                if ui.button(tr("Cancel")).on_hover_text("Esc").clicked() {
                     cancel = true;
                 }
-                let label = if kind == PreviewKind::Cut { "✂ Cut" } else { "✔ Apply" };
+                let label = if kind == PreviewKind::Cut { format!("✂ {}", tr("Cut")) } else { format!("✔ {}", tr("Apply")) };
                 if ui.add_enabled(p.error.is_none(), egui::Button::new(egui::RichText::new(label).strong())).on_hover_text("Enter").clicked() {
                     apply = true;
                 }
@@ -1792,11 +1801,11 @@ fn print_check_legend(app: &mut App, ui: &mut egui::Ui, view: &View) {
         .show(&ctx, |ui| {
             egui::Frame::popup(ui.style()).corner_radius(8.0).show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Print check").strong());
+                    ui.label(egui::RichText::new(tr("Print check")).strong());
                     if pending {
                         ui.spinner();
                     }
-                    if ui.add(egui::Button::image(crate::icons::image("x", 12.0, ui.visuals().text_color())).frame(false)).on_hover_text("Turn off").clicked() {
+                    if ui.add(egui::Button::image(crate::icons::image("x", 12.0, ui.visuals().text_color())).frame(false)).on_hover_text(tr("Turn off")).clicked() {
                         app.settings.print_check = false;
                     }
                 });
@@ -1808,27 +1817,27 @@ fn print_check_legend(app: &mut App, ui: &mut egui::Ui, view: &View) {
                         ui.weak(value);
                     });
                 };
-                let area = |a: f32| if a < 1.0 { "none".to_string() } else if a < 100.0 { format!("{a:.0} mm²") } else { format!("{:.1} cm²", a / 100.0) };
+                let area = |a: f32| if a < 1.0 { tr("none").to_string() } else if a < 100.0 { format!("{a:.0} mm²") } else { format!("{:.1} cm²", a / 100.0) };
                 for (flag, c, name) in crate::app::CHECK_COLORS {
                     let v = match flag {
                         s3d_core::printcheck::OVERHANG => area(total.overhang_area),
                         s3d_core::printcheck::THIN => area(total.thin_area),
-                        _ if total.islands == 0 => "none".to_string(),
+                        _ if total.islands == 0 => tr("none").to_string(),
                         _ => format!("{}", total.islands),
                     };
-                    row(ui, c, name, v);
+                    row(ui, c, tr(name), v);
                 }
                 ui.separator();
                 let s = &mut app.settings.check;
                 ui.horizontal(|ui| {
-                    ui.label("Overhang over");
+                    ui.label(tr("Overhang over"));
                     ui.add(egui::DragValue::new(&mut s.overhang_deg).range(10.0..=80.0).speed(0.5).suffix("°"))
-                        .on_hover_text("Surfaces leaning more than this from vertical need support (45° is typical)");
+                        .on_hover_text(tr("Surfaces leaning more than this from vertical need support (45° is typical)"));
                 });
                 ui.horizontal(|ui| {
-                    ui.label("Walls under");
+                    ui.label(tr("Walls under"));
                     ui.add(egui::DragValue::new(&mut s.min_wall).range(0.0..=10.0).speed(0.02).suffix(" mm"))
-                        .on_hover_text("About two nozzle widths: 0.8 mm for a 0.4 mm nozzle (0 = don't check)");
+                        .on_hover_text(tr("About two nozzle widths: 0.8 mm for a 0.4 mm nozzle (0 = don't check)"));
                 });
             });
         });

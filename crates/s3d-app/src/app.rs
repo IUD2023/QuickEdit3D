@@ -1,6 +1,7 @@
 //! Application state, actions and background jobs.
 
 use crate::camera::OrbitCamera;
+use crate::i18n::{n_, tr};
 use crate::render::ViewportRenderer;
 use glam::{Mat4, Quat, Vec2, Vec3};
 use s3d_core::analysis::{analyze, MeshReport};
@@ -804,9 +805,10 @@ impl App {
     // ---------- status / history helpers ----------
 
 
-    /// Snapshot for undo before a discrete change.
+    /// Snapshot for undo before a discrete change. `label` is English (mark it with
+    /// `n_()`); the step is named in the current language.
     pub fn checkpoint(&mut self, label: &str) {
-        self.history.push(label, &self.scene);
+        self.history.push(tr(label), &self.scene);
         self.toasts.last_checkpoint = Some(Instant::now());
         self.dirty = true;
         self.edit_gen += 1;
@@ -822,7 +824,7 @@ impl App {
 
     pub fn undo(&mut self) {
         if let Some(l) = self.history.undo(&mut self.scene) {
-            self.note(format!("Undid: {l}"));
+            self.note(trf!("Undid: {}", l));
             self.prune_selection();
             self.dirty = true;
             self.edit_gen += 1;
@@ -830,7 +832,7 @@ impl App {
     }
     pub fn redo(&mut self) {
         if let Some(l) = self.history.redo(&mut self.scene) {
-            self.note(format!("Redid: {l}"));
+            self.note(trf!("Redid: {}", l));
             self.prune_selection();
             self.dirty = true;
             self.edit_gen += 1;
@@ -871,7 +873,7 @@ impl App {
         F: FnOnce(&Progress) -> JobOutput + Send + 'static,
     {
         if self.job.is_some() {
-            self.error("Another operation is still running");
+            self.error(tr("Another operation is still running"));
             return false;
         }
         let (tx, rx) = channel();
@@ -880,7 +882,7 @@ impl App {
         let p = progress.clone();
         std::thread::spawn(move || {
             let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&p)))
-                .unwrap_or_else(|_| JobOutput::Error("operation crashed".into()));
+                .unwrap_or_else(|_| JobOutput::Error(tr("operation crashed").into()));
             let _ = tx.send(out);
             ctx.request_repaint();
         });
@@ -893,7 +895,7 @@ impl App {
     /// in the background and its result is discarded. Saves run to the end.
     pub fn cancel_job(&mut self) {
         if self.job.as_ref().is_some_and(|j| !j.cancellable) {
-            self.note("Saving can't be stopped half-way — it finishes in a moment");
+            self.note(tr("Saving can't be stopped half-way — it finishes in a moment"));
             return;
         }
         if let Some(j) = self.job.take() {
@@ -901,7 +903,7 @@ impl App {
             self.close_after_save = false;
             self.new_after_save = false;
             self.pending_recovery_target = None;
-            self.note(format!("Cancelled: {}", j.label.trim_end_matches('…')));
+            self.note(trf!("Cancelled: {}", j.label.trim_end_matches('…')));
         }
     }
 
@@ -912,7 +914,7 @@ impl App {
         let elapsed = job.started.elapsed().as_secs_f32();
         // the objects it worked on were edited, moved, deleted or undone meanwhile
         if inputs_changed(&job.inputs, &self.scene, &output_inputs(&out)) {
-            self.error(format!(
+            self.error(trf!(
                 "{}: result discarded — the objects changed while it was running. Run it again.",
                 job.label.trim_end_matches('…')
             ));
@@ -925,7 +927,7 @@ impl App {
     pub fn apply_output(&mut self, out: JobOutput, elapsed: f32) {
         match out {
             JobOutput::Imported { groups } => {
-                self.checkpoint("Import");
+                self.checkpoint(n_("Import"));
                 let mut sel = vec![];
                 let paths: Vec<PathBuf> = groups.iter().map(|g| g.0.clone()).collect();
                 for (path, objects) in groups {
@@ -939,7 +941,7 @@ impl App {
                     }
                     self.current_file = orig;
                     self.dirty = true;
-                    self.info("Recovered unsaved work — save it to keep it");
+                    self.info(tr("Recovered unsaved work — save it to keep it"));
                 }
             }
             JobOutput::Replace { label, remove, add, message } => {
@@ -1000,7 +1002,7 @@ impl App {
                 self.info(format!("{message} ({elapsed:.1}s)"));
             }
             JobOutput::Saved { path, project, gen } => {
-                self.info(format!("Saved {}", path.display()));
+                self.info(trf!("Saved {}", path.display()));
                 // an export (selection, other format, print file) leaves the project as it was
                 if project {
                     self.current_file = Some(path.clone());
@@ -1023,10 +1025,10 @@ impl App {
             }
             JobOutput::Exported { path, slicer } => match slicer {
                 Some(s) => match crate::slicers::open(&s, &path) {
-                    Ok(()) => self.info(format!("Opened in {} — ready to slice", s.name)),
-                    Err(e) => self.error(format!("Couldn't start {}: {e}. The file is at {}", s.name, path.display())),
+                    Ok(()) => self.info(trf!("Opened in {} — ready to slice", s.name)),
+                    Err(e) => self.error(trf!("Couldn't start {}: {}. The file is at {}", s.name, e, path.display())),
                 },
-                None => self.info(format!("Exported {}", path.display())),
+                None => self.info(trf!("Exported {}", path.display())),
             },
             JobOutput::Error(e) => {
                 self.close_after_save = false;
@@ -1049,8 +1051,8 @@ impl App {
 
     pub fn open_dialog(&mut self, ctx: &egui::Context) {
         let files = rfd::FileDialog::new()
-            .add_filter("3D models", &Format::IMPORT_EXTS)
-            .add_filter("Pictures (to 3D)", &s3d_core::image3d::IMAGE_EXTS)
+            .add_filter(tr("3D models"), &Format::IMPORT_EXTS)
+            .add_filter(tr("Pictures (to 3D)"), &s3d_core::image3d::IMAGE_EXTS)
             .add_filter("3MF", &["3mf"])
             .add_filter("STL", &["stl"])
             .add_filter("OBJ", &["obj"])
@@ -1072,7 +1074,7 @@ impl App {
             return false;
         }
         let label =
-            format!("Loading {}", files.iter().map(|f| f.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>().join(", "));
+            trf!("Loading {}", files.iter().map(|f| f.file_name().unwrap_or_default().to_string_lossy()).collect::<Vec<_>>().join(", "));
         self.spawn_job(ctx, label, move |p| {
             let mut groups = vec![];
             for f in &files {
@@ -1157,7 +1159,7 @@ impl App {
             self.push_recent(path.to_path_buf());
         }
         self.fit_on_next_frame = true;
-        self.info(format!("Imported {n} object(s), {tris} triangles from {}", path.display()));
+        self.info(trf!("Imported {} object(s), {} triangles from {}", n, tris, path.display()));
         ids.retain(|id| self.scene.get(*id).is_some_and(|o| o.visible));
         ids
     }
@@ -1230,10 +1232,10 @@ impl App {
     pub fn save_as_dialog(&mut self, ctx: &egui::Context, only_selected: bool) -> bool {
         let default = self.default_file_name(if only_selected { "-selection" } else { "" });
         let Some(path) = rfd::FileDialog::new()
-            .add_filter("3MF (keeps objects & colours)", &["3mf"])
-            .add_filter("STL (binary)", &["stl"])
+            .add_filter(tr("3MF (keeps objects & colours)"), &["3mf"])
+            .add_filter(tr("STL (binary)"), &["stl"])
             .add_filter("OBJ", &["obj"])
-            .add_filter("PLY (binary)", &["ply"])
+            .add_filter(tr("PLY (binary)"), &["ply"])
             .set_file_name(format!("{default}.3mf"))
             .save_file()
         else {
@@ -1257,14 +1259,14 @@ impl App {
         let project = as_project && !only_selected && Format::from_path(&path) == Some(Format::ThreeMf);
         let objs = self.export_objects(only_selected, project);
         if objs.is_empty() {
-            self.error("Nothing to save");
+            self.error(tr("Nothing to save"));
             return false;
         }
         let opts = io::SaveOptions { cut_holes: self.settings.holes_cut, thumbnail: true };
         let gen = self.edit_gen;
-        self.spawn_write(ctx, format!("Saving {}", path.display()), move |_p| match io::save_with(&path, &objs, opts) {
+        self.spawn_write(ctx, trf!("Saving {}", path.display()), move |_p| match io::save_with(&path, &objs, opts) {
             Ok(()) => JobOutput::Saved { path, project, gen },
-            Err(e) => JobOutput::Error(format!("Save failed: {e}")),
+            Err(e) => JobOutput::Error(trf!("Save failed: {}", e)),
         })
     }
 
@@ -1278,7 +1280,7 @@ impl App {
     }
 
     pub fn new_scene(&mut self) {
-        self.checkpoint("New plate");
+        self.checkpoint(n_("New plate"));
         if self.preview.is_some() {
             self.cancel_preview();
         }
@@ -1292,7 +1294,7 @@ impl App {
         crate::autosave::clear();
         self.autosaved_gen = self.edit_gen;
         self.start_closed = false;
-        self.info("New plate");
+        self.info(tr("New plate"));
     }
 
     // ---------- object actions ----------
@@ -1300,12 +1302,12 @@ impl App {
     pub fn add_primitive(&mut self, p: Primitive) {
         let mesh = p.build();
         if mesh.is_empty() {
-            self.error(format!("{}: those settings don't make a valid shape", p.name()));
+            self.error(trf!("{}: those settings don't make a valid shape", p.name()));
             return;
         }
         let label = primitive_label(&p);
         let hole = matches!(p, Primitive::Fastener(f) if f.kind == s3d_core::threads::FastenerKind::ThreadedHole);
-        let note = hole.then(|| "Threaded hole added as a hole: it cuts the thread into whatever it overlaps".to_string());
+        let note = hole.then(|| tr("Threaded hole added as a hole: it cuts the thread into whatever it overlaps").to_string());
         self.begin_placing(mesh, label, hole, note, Some(p));
     }
 
@@ -1313,7 +1315,7 @@ impl App {
     pub fn rebuild_parametric(&mut self, id: ObjectId, p: Primitive) {
         let mut mesh = p.build();
         if mesh.is_empty() {
-            self.error(format!("{}: those settings don't make a valid shape", p.name()));
+            self.error(trf!("{}: those settings don't make a valid shape", p.name()));
             return;
         }
         let c = mesh.bounds().center();
@@ -1322,7 +1324,7 @@ impl App {
         let old = o.world_bounds();
         let old_label = o.parametric().map(|q| primitive_label(&q));
         let auto_name = old_label.as_ref().is_some_and(|l| o.name == *l || o.name.starts_with(&format!("{l} (")));
-        self.checkpoint(&format!("Edit {}", p.display_name()));
+        self.checkpoint(&trf!("Edit {}", p.display_name()));
         let new_name = auto_name.then(|| self.scene.unique_name(&primitive_label(&p)));
         let Some(ob) = self.scene.get_mut(id) else { return };
         ob.mesh = MeshHandle::new(mesh);
@@ -1340,14 +1342,14 @@ impl App {
         self.report_cache = None;
         self.dirty = true;
         self.edit_gen += 1;
-        self.info(format!("Updated {}", p.display_name()));
+        self.info(trf!("Updated {}", p.display_name()));
     }
 
     pub fn delete_selected(&mut self) {
         if self.selection.is_empty() {
             return;
         }
-        self.checkpoint("Delete");
+        self.checkpoint(n_("Delete"));
         for id in std::mem::take(&mut self.selection) {
             self.scene.remove(id);
         }
@@ -1357,7 +1359,7 @@ impl App {
         if self.selection.is_empty() {
             return;
         }
-        self.checkpoint("Duplicate");
+        self.checkpoint(n_("Duplicate"));
         let shift = self.selection_bounds().size().x + 5.0;
         let mut new = vec![];
         let mut groups: Vec<(GroupId, Vec<ObjectId>)> = vec![];
@@ -1382,7 +1384,7 @@ impl App {
         // copies of a group form a new group
         for (g, ids) in groups {
             if ids.len() >= 2 {
-                let name = self.scene.group_name(g).map(|n| format!("{n} copy")).unwrap_or_else(|| "Group".into());
+                let name = self.scene.group_name(g).map(|n| trf!("{} copy", n)).unwrap_or_else(|| tr("Group").into());
                 self.scene.group(&ids, name);
             }
         }
@@ -1416,7 +1418,7 @@ impl App {
         if self.selection.is_empty() {
             return;
         }
-        self.checkpoint("Array");
+        self.checkpoint(n_("Array"));
         let p = self.array.clone();
         let mut new = vec![];
         if p.circular {
@@ -1454,7 +1456,7 @@ impl App {
                 }
             }
         }
-        self.info(format!("Created {} copies", new.len()));
+        self.info(trf!("Created {} copies", new.len()));
         self.selection.extend(new);
     }
 
@@ -1466,7 +1468,7 @@ impl App {
         if self.selection.is_empty() {
             return;
         }
-        self.checkpoint("Drop to plate");
+        self.checkpoint(n_("Drop to plate"));
         for id in self.selection.clone() {
             self.scene.drop_to_plate(id);
         }
@@ -1476,7 +1478,7 @@ impl App {
         if self.selection.is_empty() {
             return;
         }
-        self.checkpoint("Centre on plate");
+        self.checkpoint(n_("Centre on plate"));
         let b = self.selection_bounds();
         let d = Vec3::new(-b.center().x, -b.center().y, 0.0);
         for id in self.selection.clone() {
@@ -1491,7 +1493,7 @@ impl App {
         if self.selection.len() < 2 {
             return;
         }
-        self.checkpoint("Align");
+        self.checkpoint(n_("Align"));
         // Tinkercad-style: the first selected object (and its group) can stay put as the key
         let key: Vec<ObjectId> = if self.settings.align_to_first { self.scene.with_group(self.selection[0]) } else { vec![] };
         let all = if key.is_empty() { self.selection_bounds() } else { self.scene.bounds_of(&key) };
@@ -1522,7 +1524,7 @@ impl App {
         if self.selection.len() < 3 {
             return;
         }
-        self.checkpoint("Distribute");
+        self.checkpoint(n_("Distribute"));
         let mut items: Vec<(ObjectId, Aabb)> =
             self.selection.iter().filter_map(|id| self.scene.get(*id).map(|o| (*id, o.world_bounds()))).collect();
         items.sort_by(|a, b| a.1.center()[axis].total_cmp(&b.1.center()[axis]));
@@ -1543,7 +1545,7 @@ impl App {
         if self.selection.is_empty() {
             return;
         }
-        self.checkpoint("Mirror");
+        self.checkpoint(n_("Mirror"));
         for id in self.selection.clone() {
             let Some(o) = self.scene.get(id) else { continue };
             let mut w = o.world_mesh();
@@ -1559,7 +1561,7 @@ impl App {
         if self.selection.is_empty() {
             return;
         }
-        self.checkpoint("Reset rotation/scale");
+        self.checkpoint(n_("Reset rotation/scale"));
         for id in self.selection.clone() {
             if let Some(o) = self.scene.get_mut(id) {
                 o.transform.rotation = Quat::IDENTITY;
@@ -1582,14 +1584,14 @@ impl App {
             return;
         }
         if !self.bakeable() {
-            self.info("Nothing to apply: the selection isn't rotated or scaled");
+            self.info(tr("Nothing to apply: the selection isn't rotated or scaled"));
             return;
         }
-        self.checkpoint("Bake");
+        self.checkpoint(n_("Bake"));
         for id in self.selection.clone() {
             self.scene.bake_transform(id);
         }
-        self.info("Rotation and scale built into the shape: it now reads 0° and 100%, and looks the same");
+        self.info(tr("Rotation and scale built into the shape: it now reads 0° and 100%, and looks the same"));
     }
 
     /// Combine selected objects into one without a boolean (fast "group").
@@ -1597,7 +1599,7 @@ impl App {
         if self.selection.len() < 2 {
             return;
         }
-        self.checkpoint("Merge");
+        self.checkpoint(n_("Merge"));
         let first = self.scene.get(self.selection[0]).cloned().unwrap();
         let mut all = Mesh::default();
         for id in &self.selection {
@@ -1620,18 +1622,18 @@ impl App {
     }
 
     pub fn lay_flat(&mut self, id: ObjectId, world_normal: Vec3) {
-        self.checkpoint("Lay on face");
+        self.checkpoint(n_("Lay on face"));
         if let Some(o) = self.scene.get_mut(id) {
             let q = Quat::from_rotation_arc(world_normal.normalize(), -Vec3::Z);
             o.transform.rotation = (q * o.transform.rotation).normalize();
         }
         self.scene.drop_to_plate(id);
         self.selection = vec![id];
-        self.info("Face placed on the plate");
+        self.info(tr("Face placed on the plate"));
     }
 
     pub fn set_color_selected(&mut self, c: [u8; 4]) {
-        self.checkpoint_coalesced("Color");
+        self.checkpoint_coalesced(n_("Color"));
         for id in self.selection.clone() {
             if let Some(o) = self.scene.get_mut(id) {
                 o.color = c;
@@ -1643,28 +1645,28 @@ impl App {
 
     pub fn boolean_selected(&mut self, ctx: &egui::Context, op: BoolOp) {
         if self.selection.len() < 2 {
-            self.error("Select at least two objects (the first one selected is the base)");
+            self.error(tr("Select at least two objects (the first one selected is the base)"));
             return;
         }
         let base = self.scene.get(self.selection[0]).cloned().unwrap();
         let others: Vec<Mesh> = self.selection[1..].iter().filter_map(|id| self.scene.get(*id)).map(|o| o.world_mesh()).collect();
         let remove = self.selection.clone();
         let base_mesh = base.world_mesh();
+        // (the label stays English: the result handling looks at it)
         let name = match op {
-            BoolOp::Union => "Merge",
-            BoolOp::Subtract => "Subtract",
-            BoolOp::Intersect => "Intersect",
-        }
-        .to_string();
-        self.spawn_job(ctx, format!("{name}…"), move |_p| match csg::boolean_many(&base_mesh, &others, op) {
-            Ok(m) if m.is_empty() => JobOutput::Error(format!("{name}: result is empty")),
+            BoolOp::Union => n_("Merge"),
+            BoolOp::Subtract => n_("Subtract"),
+            BoolOp::Intersect => n_("Intersect"),
+        };
+        self.spawn_job(ctx, format!("{}…", tr(name)), move |_p| match csg::boolean_many(&base_mesh, &others, op) {
+            Ok(m) if m.is_empty() => JobOutput::Error(trf!("{}: result is empty", tr(name))),
             Ok(m) => JobOutput::Replace {
-                label: name.clone(),
+                label: name.into(),
                 remove,
-                message: format!("{name} done: {} triangles", m.triangles.len()),
+                message: trf!("{} done: {} triangles", tr(name), m.triangles.len()),
                 add: vec![(base.name, m, base.color)],
             },
-            Err(e) => JobOutput::Error(format!("{name} failed: {e}")),
+            Err(e) => JobOutput::Error(trf!("{} failed: {}", tr(name), e)),
         });
     }
 
@@ -1689,12 +1691,12 @@ impl App {
     pub fn split_to_fit_selected(&mut self, ctx: &egui::Context) {
         let objs = self.oversize_selected();
         if objs.is_empty() {
-            self.info("The selection already fits the printer");
+            self.info(tr("The selection already fits the printer"));
             return;
         }
         let mut opts = self.split_opts;
         opts.volume = self.build_volume();
-        self.spawn_job(ctx, "Splitting to fit…", move |p| {
+        self.spawn_job(ctx, tr("Splitting to fit…"), move |p| {
             let (mut add, mut remove) = (vec![], vec![]);
             let n = objs.len() as f32;
             let mut total = 0;
@@ -1709,22 +1711,22 @@ impl App {
                         total += pieces;
                         remove.push(id);
                         for (k, m) in r.pieces.into_iter().enumerate() {
-                            let label = if k < pieces { format!("{name} piece {}", k + 1) } else { format!("{name} pin {}", k + 1 - pieces) };
+                            let label = if k < pieces { trf!("{} piece {}", name, k + 1) } else { trf!("{} pin {}", name, k + 1 - pieces) };
                             add.push((label, m, color));
                         }
                     }
                     Err(s3d_core::Error::Cancelled) => return JobOutput::Error("cancelled".into()),
-                    Err(e) => return JobOutput::Error(format!("Splitting {name} failed: {e}")),
+                    Err(e) => return JobOutput::Error(trf!("Splitting {} failed: {}", name, e)),
                 }
             }
-            let note = if short { " (some cuts were too small for pins)" } else { "" };
-            let plates = if total > 1 { ". Print them a plate at a time if they don't all fit" } else { "" };
-            JobOutput::Replace {
-                label: "Split to fit".into(),
-                remove,
-                add,
-                message: format!("Split into {total} pieces that each fit the printer{note}{plates}"),
+            let mut message = trf!("Split into {} pieces that each fit the printer", total);
+            if short {
+                message = trf!("{} (some cuts were too small for pins)", message);
             }
+            if total > 1 {
+                message = trf!("{}. Print them a plate at a time if they don't all fit", message);
+            }
+            JobOutput::Replace { label: n_("Split to fit").into(), remove, add, message }
         });
     }
 
@@ -1734,7 +1736,7 @@ impl App {
         if objs.is_empty() {
             return;
         }
-        self.spawn_job(ctx, "Splitting…", move |_p| {
+        self.spawn_job(ctx, tr("Splitting…"), move |_p| {
             let mut add = vec![];
             let mut remove = vec![];
             for (id, name, color, m) in objs {
@@ -1744,14 +1746,14 @@ impl App {
                 }
                 remove.push(id);
                 for (i, p) in parts.into_iter().enumerate() {
-                    add.push((format!("{name} part {}", i + 1), p, color));
+                    add.push((trf!("{} part {}", name, i + 1), p, color));
                 }
             }
             if remove.is_empty() {
-                return JobOutput::Error("Selection is already a single connected part".into());
+                return JobOutput::Error(tr("Selection is already a single connected part").into());
             }
             let n = add.len();
-            JobOutput::Replace { label: "Separate".into(), remove, add, message: format!("Separated into {n} parts") }
+            JobOutput::Replace { label: n_("Separate").into(), remove, add, message: trf!("Separated into {} parts", n) }
         });
     }
 
@@ -1761,7 +1763,7 @@ impl App {
         if objs.is_empty() {
             return;
         }
-        self.spawn_job(ctx, "Repairing…", move |_p| {
+        self.spawn_job(ctx, tr("Repairing…"), move |_p| {
             let mut out = vec![];
             let mut logs = vec![];
             for (id, mut m) in objs {
@@ -1769,7 +1771,7 @@ impl App {
                 logs.push(log.summary());
                 out.push((id, m));
             }
-            JobOutput::ReplaceMeshes { label: "Repair".into(), meshes: out, message: format!("Repair: {}", logs.join("; ")) }
+            JobOutput::ReplaceMeshes { label: n_("Repair").into(), meshes: out, message: trf!("Repair: {}", logs.join("; ")) }
         });
     }
 
@@ -1838,7 +1840,7 @@ impl App {
         if ids.is_empty() {
             return;
         }
-        self.checkpoint("Move onto plate");
+        self.checkpoint(n_("Move onto plate"));
         let half = self.settings.plate * 0.5;
         for &id in ids {
             let Some(b) = self.object_bounds(id) else { continue };
@@ -1862,7 +1864,7 @@ impl App {
         if ids.is_empty() {
             return;
         }
-        self.checkpoint("Drop to plate");
+        self.checkpoint(n_("Drop to plate"));
         for &id in ids {
             self.scene.drop_to_plate(id);
         }
@@ -1923,14 +1925,13 @@ impl App {
             return;
         }
         self.oversize_said = Some(Instant::now());
-        let kept = "it is kept and saved as it is";
         if o & OVERSIZE_MESH != 0 {
-            self.error(format!("A model is too big for this graphics card to show — {kept}. Simplify it to see it."));
+            self.error(tr("A model is too big for this graphics card to show — it is kept and saved as it is. Simplify it to see it."));
         } else if o & OVERSIZE_PAINT != 0 {
-            self.error(format!("A painted model is too big for this graphics card to show its paint — {kept}."));
+            self.error(tr("A painted model is too big for this graphics card to show its paint — it is kept and saved as it is."));
         }
         if o & OVERSIZE_WIRE != 0 {
-            self.note("Wireframe left out for a very large model");
+            self.note(tr("Wireframe left out for a very large model"));
         }
     }
 
@@ -1990,7 +1991,7 @@ impl eframe::App for App {
                 .as_ref()
                 .and_then(|p| p.file_name())
                 .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "Untitled".into())
+                .unwrap_or_else(|| tr("Untitled").into())
         );
         if title != self.last_title {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
@@ -2018,19 +2019,19 @@ impl eframe::App for App {
 pub fn primitive_label(p: &Primitive) -> String {
     match *p {
         Primitive::Fastener(f) => f.label(),
-        Primitive::Gear(g) => format!("Gear {}T m{}", g.teeth, g.module),
-        Primitive::Enclosure(e) => format!("Box {:.0}×{:.0}×{:.0}", e.size.x, e.size.y, e.size.z),
-        Primitive::GridBin(b) => format!("Gridfinity bin {}×{}×{}", b.units_x, b.units_y, b.height_units),
-        Primitive::GridPlate(p) => format!("Gridfinity baseplate {}×{}", p.units_x, p.units_y),
+        Primitive::Gear(g) => trf!("Gear {}T m{}", g.teeth, g.module),
+        Primitive::Enclosure(e) => trf!("Box {}×{}×{}", format!("{:.0}", e.size.x), format!("{:.0}", e.size.y), format!("{:.0}", e.size.z)),
+        Primitive::GridBin(b) => trf!("Gridfinity bin {}×{}×{}", b.units_x, b.units_y, b.height_units),
+        Primitive::GridPlate(p) => trf!("Gridfinity baseplate {}×{}", p.units_x, p.units_y),
         Primitive::Brick(b) => {
             let plate = b.height < b.system.dims().brick_units;
             let kind = match (b.system, b.studs, plate) {
-                (s3d_core::bricks::BrickSystem::Lego, false, _) => "Tile",
-                (s3d_core::bricks::BrickSystem::Lego, true, true) => "Plate",
-                (s3d_core::bricks::BrickSystem::Lego, true, false) => "Brick",
-                (_, false, _) => "Duplo tile",
-                (_, true, true) => "Duplo plate",
-                (_, true, false) => "Duplo brick",
+                (s3d_core::bricks::BrickSystem::Lego, false, _) => tr("Tile"),
+                (s3d_core::bricks::BrickSystem::Lego, true, true) => tr("Plate"),
+                (s3d_core::bricks::BrickSystem::Lego, true, false) => tr("Brick"),
+                (_, false, _) => tr("Duplo tile"),
+                (_, true, true) => tr("Duplo plate"),
+                (_, true, false) => tr("Duplo brick"),
             };
             format!("{kind} {}×{}", b.studs_x, b.studs_y)
         }
@@ -2056,9 +2057,9 @@ type CheckKey = (u64, [i32; 9], u32, u32);
 const CHECK_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
 
 pub const CHECK_COLORS: [(u8, [u8; 3], &str); 3] = [
-    (s3d_core::printcheck::ISLAND, [214, 60, 214], "Islands"),
-    (s3d_core::printcheck::OVERHANG, [235, 90, 45], "Overhangs"),
-    (s3d_core::printcheck::THIN, [240, 200, 40], "Thin walls"),
+    (s3d_core::printcheck::ISLAND, [214, 60, 214], n_("Islands")),
+    (s3d_core::printcheck::OVERHANG, [235, 90, 45], n_("Overhangs")),
+    (s3d_core::printcheck::THIN, [240, 200, 40], n_("Thin walls")),
 ];
 
 impl App {

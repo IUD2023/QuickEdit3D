@@ -2,6 +2,7 @@
 //! most once a day at start-up (it can be turned off in Settings), or when asked.
 
 use crate::app::App;
+use crate::i18n::tr;
 use egui::RichText;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -64,10 +65,10 @@ fn fetch() -> Check {
     let json: serde_json::Value = match agent.get(&url).set("Accept", "application/vnd.github+json").call() {
         Ok(r) => match r.into_json() {
             Ok(j) => j,
-            Err(e) => return Check::Failed(format!("unexpected answer from GitHub: {e}")),
+            Err(e) => return Check::Failed(trf!("unexpected answer from GitHub: {}", e)),
         },
-        Err(ureq::Error::Status(code, _)) => return Check::Failed(format!("GitHub answered {code}")),
-        Err(e) => return Check::Failed(format!("couldn't reach GitHub ({e})")),
+        Err(ureq::Error::Status(code, _)) => return Check::Failed(trf!("GitHub answered {}", code)),
+        Err(e) => return Check::Failed(trf!("couldn't reach GitHub ({})", e)),
     };
     let tag = json["tag_name"].as_str().unwrap_or_default();
     if !is_newer(tag, CURRENT) {
@@ -92,7 +93,7 @@ fn release_url(answer: Option<&str>) -> String {
 /// Open a web page in the browser (GitHub pages only).
 pub fn open_url(url: &str) -> std::io::Result<()> {
     if !url.starts_with("https://github.com/") {
-        return Err(std::io::Error::other("not a GitHub page"));
+        return Err(std::io::Error::other(tr("not a GitHub page")));
     }
     crate::slicers::shell_open(url.as_ref())
 }
@@ -129,7 +130,7 @@ impl App {
             let upgrade = manual && !*m;
             *m |= manual;
             if upgrade {
-                self.note("Checking for updates…");
+                self.note(tr("Checking for updates…"));
             }
             return;
         }
@@ -139,7 +140,7 @@ impl App {
         });
         self.updates.pending = Some((rx, manual));
         if manual {
-            self.note("Checking for updates…");
+            self.note(tr("Checking for updates…"));
         }
     }
 
@@ -159,7 +160,7 @@ impl App {
                 ctx.request_repaint_after(Duration::from_millis(250));
                 return;
             }
-            Err(_) => Check::Failed("the check stopped".into()),
+            Err(_) => Check::Failed(tr("the check stopped").into()),
         };
         self.updates.pending = None;
         match result {
@@ -175,13 +176,13 @@ impl App {
                 self.settings.last_update_check = now();
                 self.updates.available = None;
                 if manual {
-                    self.info(format!("You have the latest version (v{CURRENT})"));
+                    self.info(trf!("You have the latest version (v{})", CURRENT));
                 }
             }
             Check::Failed(e) => {
                 log::warn!("update check: {e}");
                 if manual {
-                    self.error(format!("Couldn't check for updates: {e}"));
+                    self.error(trf!("Couldn't check for updates: {}", e));
                 }
             }
         }
@@ -199,7 +200,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     };
     let mut open = true;
     let mut action = None;
-    egui::Window::new(RichText::new(format!("Simply3D v{} is available", r.version)).strong())
+    egui::Window::new(RichText::new(trf!("Simply3D v{} is available", r.version)).strong())
         .id(egui::Id::new("update_window"))
         .open(&mut open)
         .collapsible(false)
@@ -207,7 +208,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
         .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, -40.0))
         .show(ctx, |ui| {
             ui.set_max_width(440.0);
-            ui.weak(format!("You have v{CURRENT}."));
+            ui.weak(trf!("You have v{}.", CURRENT));
             ui.add_space(6.0);
             for (l, heading) in summary(&r.notes, 12) {
                 if heading {
@@ -219,14 +220,14 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let b = egui::Button::new(RichText::new("Download").strong().color(egui::Color32::WHITE)).fill(crate::ui::ACCENT);
-                if ui.add(b).on_hover_text("Opens the release page with the Windows and Linux downloads").clicked() {
+                let b = egui::Button::new(RichText::new(tr("Download")).strong().color(egui::Color32::WHITE)).fill(crate::ui::ACCENT);
+                if ui.add(b).on_hover_text(tr("Opens the release page with the Windows and Linux downloads")).clicked() {
                     action = Some(0);
                 }
-                if ui.button("Later").clicked() {
+                if ui.button(tr("Later")).clicked() {
                     action = Some(1);
                 }
-                if ui.button("Skip this version").on_hover_text("Don't remind me about this one").clicked() {
+                if ui.button(tr("Skip this version")).on_hover_text(tr("Don't remind me about this one")).clicked() {
                     action = Some(2);
                 }
             });
@@ -234,7 +235,7 @@ pub fn window(app: &mut App, ctx: &egui::Context) {
     match action {
         Some(0) => {
             if let Err(e) = open_url(&r.url) {
-                app.error(format!("Couldn't open the browser: {e}. The page is {}", r.url));
+                app.error(trf!("Couldn't open the browser: {}. The page is {}", e, r.url));
             }
             app.updates.show = false;
         }

@@ -1,6 +1,7 @@
 //! Groups, hide / isolate / show, lock — and group-aware selection.
 
 use crate::app::App;
+use crate::i18n::{n_, tr};
 use s3d_core::scene::GroupId;
 use s3d_core::ObjectId;
 
@@ -47,20 +48,20 @@ impl App {
 
     pub fn group_selected(&mut self) {
         if self.selection.len() < 2 {
-            self.error("Select two or more objects to group them");
+            self.error(tr("Select two or more objects to group them"));
             return;
         }
-        self.checkpoint("Group");
-        let n = (1..).find(|i| !self.scene.groups.iter().any(|g| g.name == format!("Group {i}"))).unwrap();
-        self.scene.group(&self.selection.clone(), format!("Group {n}"));
-        self.info(format!("Grouped {} objects — click selects them together, Alt+click picks one", self.selection.len()));
+        self.checkpoint(n_("Group"));
+        let n = (1..).find(|i| !self.scene.groups.iter().any(|g| g.name == trf!("Group {}", i))).unwrap();
+        self.scene.group(&self.selection.clone(), trf!("Group {}", n));
+        self.info(trf!("Grouped {} objects — click selects them together, Alt+click picks one", self.selection.len()));
     }
 
     pub fn ungroup_selected(&mut self) {
         if !self.can_ungroup() {
             return;
         }
-        self.checkpoint("Ungroup");
+        self.checkpoint(n_("Ungroup"));
         // ungroup whole groups touched by the selection
         let mut ids = self.selection.clone();
         for id in self.selection.clone() {
@@ -71,11 +72,11 @@ impl App {
             }
         }
         self.scene.ungroup(&ids);
-        self.info("Ungrouped");
+        self.info(tr("Ungrouped"));
     }
 
     pub fn rename_group(&mut self, g: GroupId, name: String) {
-        self.checkpoint_coalesced("Rename group");
+        self.checkpoint_coalesced(n_("Rename group"));
         if let Some(gr) = self.scene.groups.iter_mut().find(|x| x.id == g) {
             gr.name = name;
         }
@@ -84,7 +85,7 @@ impl App {
     // ---------- visibility ----------
 
     pub fn set_visible(&mut self, ids: &[ObjectId], visible: bool) {
-        self.checkpoint(if visible { "Show" } else { "Hide" });
+        self.checkpoint(if visible { n_("Show") } else { n_("Hide") });
         for o in self.scene.objects.iter_mut().filter(|o| ids.contains(&o.id)) {
             o.visible = visible;
         }
@@ -100,7 +101,11 @@ impl App {
         let ids = self.selection.clone();
         let n = ids.len();
         self.set_visible(&ids, false);
-        self.info(format!("Hid {n} object{} — Shift+H shows everything again", if n == 1 { "" } else { "s" }));
+        self.info(if n == 1 {
+            trf!("Hid {} object — Shift+H shows everything again", n)
+        } else {
+            trf!("Hid {} objects — Shift+H shows everything again", n)
+        });
     }
 
     pub fn any_hidden(&self) -> bool {
@@ -126,7 +131,7 @@ impl App {
             return;
         }
         if self.selection.is_empty() {
-            self.error("Select what you want to isolate");
+            self.error(tr("Select what you want to isolate"));
             return;
         }
         let others: Vec<_> = self.scene.objects.iter().filter(|o| o.visible && !self.selection.contains(&o.id)).map(|o| o.id).collect();
@@ -156,13 +161,13 @@ impl App {
     }
 
     pub fn set_locked(&mut self, ids: &[ObjectId], lock: bool) {
-        self.checkpoint(if lock { "Lock" } else { "Unlock" });
+        self.checkpoint(if lock { n_("Lock") } else { n_("Unlock") });
         for o in self.scene.objects.iter_mut().filter(|o| ids.contains(&o.id)) {
             o.locked = lock;
         }
         if lock {
             self.selection.retain(|s| !ids.contains(s));
-            self.info("Locked: it can't be clicked or moved in the view. Unlock it from the object list.");
+            self.info(tr("Locked: it can't be clicked or moved in the view. Unlock it from the object list."));
         }
     }
 }
