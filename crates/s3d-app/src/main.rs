@@ -8,6 +8,7 @@ mod autosave;
 mod camera;
 mod commands;
 mod context;
+mod core_texts;
 mod debug;
 mod expr;
 mod faces_tool;

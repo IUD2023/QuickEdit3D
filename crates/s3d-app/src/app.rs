@@ -1025,8 +1025,8 @@ impl App {
             }
             JobOutput::Exported { path, slicer } => match slicer {
                 Some(s) => match crate::slicers::open(&s, &path) {
-                    Ok(()) => self.info(trf!("Opened in {} — ready to slice", s.name)),
-                    Err(e) => self.error(trf!("Couldn't start {}: {}. The file is at {}", s.name, e, path.display())),
+                    Ok(()) => self.info(trf!("Opened in {} — ready to slice", s.label())),
+                    Err(e) => self.error(trf!("Couldn't start {}: {}. The file is at {}", s.label(), e, path.display())),
                 },
                 None => self.info(trf!("Exported {}", path.display())),
             },
@@ -1302,7 +1302,7 @@ impl App {
     pub fn add_primitive(&mut self, p: Primitive) {
         let mesh = p.build();
         if mesh.is_empty() {
-            self.error(trf!("{}: those settings don't make a valid shape", p.name()));
+            self.error(trf!("{}: those settings don't make a valid shape", tr(p.name())));
             return;
         }
         let label = primitive_label(&p);
@@ -1315,7 +1315,7 @@ impl App {
     pub fn rebuild_parametric(&mut self, id: ObjectId, p: Primitive) {
         let mut mesh = p.build();
         if mesh.is_empty() {
-            self.error(trf!("{}: those settings don't make a valid shape", p.name()));
+            self.error(trf!("{}: those settings don't make a valid shape", tr(p.name())));
             return;
         }
         let c = mesh.bounds().center();
@@ -1324,7 +1324,7 @@ impl App {
         let old = o.world_bounds();
         let old_label = o.parametric().map(|q| primitive_label(&q));
         let auto_name = old_label.as_ref().is_some_and(|l| o.name == *l || o.name.starts_with(&format!("{l} (")));
-        self.checkpoint(&trf!("Edit {}", p.display_name()));
+        self.checkpoint(&trf!("Edit {}", tr(p.display_name())));
         let new_name = auto_name.then(|| self.scene.unique_name(&primitive_label(&p)));
         let Some(ob) = self.scene.get_mut(id) else { return };
         ob.mesh = MeshHandle::new(mesh);
@@ -1342,7 +1342,7 @@ impl App {
         self.report_cache = None;
         self.dirty = true;
         self.edit_gen += 1;
-        self.info(trf!("Updated {}", p.display_name()));
+        self.info(trf!("Updated {}", tr(p.display_name())));
     }
 
     pub fn delete_selected(&mut self) {
@@ -2018,7 +2018,7 @@ impl eframe::App for App {
 /// The default object name for a generated shape.
 pub fn primitive_label(p: &Primitive) -> String {
     match *p {
-        Primitive::Fastener(f) => f.label(),
+        Primitive::Fastener(f) => crate::core_texts::fastener_label(&f),
         Primitive::Gear(g) => trf!("Gear {}T m{}", g.teeth, g.module),
         Primitive::Enclosure(e) => trf!("Box {}×{}×{}", format!("{:.0}", e.size.x), format!("{:.0}", e.size.y), format!("{:.0}", e.size.z)),
         Primitive::GridBin(b) => trf!("Gridfinity bin {}×{}×{}", b.units_x, b.units_y, b.height_units),
@@ -2035,7 +2035,7 @@ pub fn primitive_label(p: &Primitive) -> String {
             };
             format!("{kind} {}×{}", b.studs_x, b.studs_y)
         }
-        _ => p.display_name().to_string(),
+        _ => tr(p.display_name()).to_string(),
     }
 }
 

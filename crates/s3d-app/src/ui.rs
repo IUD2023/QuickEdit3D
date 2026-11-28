@@ -830,7 +830,7 @@ fn properties(app: &mut App, ui: &mut egui::Ui) {
                             ui.end_row();
                         }
                     });
-                    let probs = r.problems();
+                    let probs = crate::core_texts::problems(&r);
                     if probs.is_empty() {
                         ui.label(RichText::new(format!("✔ {}", tr("Watertight, ready to print"))).color(Color32::from_rgb(110, 210, 120)));
                     } else {
@@ -876,7 +876,7 @@ fn shape_settings(app: &mut App, ui: &mut egui::Ui, id: s3d_core::ObjectId) {
         Some((i, w)) if i == id => w,
         _ => orig,
     };
-    egui::CollapsingHeader::new(RichText::new(trf!("{} settings", orig.display_name())).strong())
+    egui::CollapsingHeader::new(RichText::new(trf!("{} settings", tr(orig.display_name()))).strong())
         .id_salt("shape_settings")
         .default_open(true)
         .show(ui, |ui| {
@@ -1538,7 +1538,7 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
         let mut open = true;
         let mut add = false;
         let mut add_centre = false;
-        egui::Window::new(trf!("Add {}", p.display_name()))
+        egui::Window::new(trf!("Add {}", tr(p.display_name())))
             .id(egui::Id::new("add_shape_dialog"))
             .open(&mut open)
             .collapsible(false)
@@ -1918,10 +1918,10 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                 ui.label(tr("Profile"));
                 ui.horizontal(|ui| {
                     egui::ComboBox::from_id_salt("thread_profile")
-                        .selected_text(ThreadProfile::ALL.iter().find(|p| p.0 == f.thread.profile).map(|p| p.1).unwrap_or(""))
+                        .selected_text(ThreadProfile::ALL.iter().find(|p| p.0 == f.thread.profile).map(|p| tr(p.1)).unwrap_or(""))
                         .show_ui(ui, |ui| {
                             for (p, name) in ThreadProfile::ALL {
-                                ui.selectable_value(&mut f.thread.profile, p, name);
+                                ui.selectable_value(&mut f.thread.profile, p, tr(name));
                             }
                         });
                 });
@@ -1973,7 +1973,7 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                     ui.label(tr("Head"));
                     ui.horizontal_wrapped(|ui| {
                         for (h, name) in Head::ALL {
-                            if ui.selectable_value(&mut f.head, h, name).changed() {
+                            if ui.selectable_value(&mut f.head, h, tr(name)).changed() {
                                 f.reset_head();
                             }
                         }
@@ -1998,7 +1998,7 @@ pub fn primitive_fields(ui: &mut egui::Ui, p: &mut Primitive, id: &str) -> bool 
                     ui.label(tr("Shape"));
                     ui.horizontal(|ui| {
                         for (s, name) in NutShape::ALL {
-                            if ui.selectable_value(&mut f.nut_shape, s, name).changed() {
+                            if ui.selectable_value(&mut f.nut_shape, s, tr(name)).changed() {
                                 f.reset_nut();
                             }
                         }
