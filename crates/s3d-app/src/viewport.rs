@@ -296,6 +296,7 @@ pub fn viewport(app: &mut App, ui: &mut egui::Ui) {
         app.drag = start_primary_drag(app, &view, origin, shift, alt, ctrl, cad);
     }
     if response.drag_started_by(egui::PointerButton::Secondary) {
+        // right-drag orbits; Shift + right-drag (and the middle button) pan
         app.drag = if shift { DragMode::Pan } else { DragMode::Orbit };
     }
     if response.drag_started_by(egui::PointerButton::Middle) {

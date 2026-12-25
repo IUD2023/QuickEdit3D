@@ -4,7 +4,7 @@ use crate::app::{App, CutKeep, GizmoKind, PosRef, Tool};
 use crate::camera::ViewPreset;
 use crate::expr::{self, Kind};
 use crate::preview::PreviewKind;
-use egui::{Color32, Key, KeyboardShortcut, Modifiers, RichText};
+use egui::{Color32, Key, Modifiers, RichText};
 use glam::Vec3;
 use s3d_core::primitives::Primitive;
 use crate::i18n::{n_, tr};
@@ -63,11 +63,10 @@ pub fn apply_theme(ctx: &egui::Context, dark: bool) {
 }
 
 pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
-    let sc = |m: Modifiers, k: Key| ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(m, k)));
-    if sc(Modifiers::COMMAND, Key::K) || sc(Modifiers::COMMAND | Modifiers::SHIFT, Key::P) || sc(Modifiers::NONE, Key::F3) {
+    if crate::keys::pressed(ctx, "palette") {
         app.palette = if app.palette.is_some() { None } else { Some(crate::commands::Palette::new()) };
     }
-    if sc(Modifiers::NONE, Key::F12) {
+    if crate::keys::pressed(ctx, "debug") {
         app.debug.toggle();
         let msg = match (&app.debug.on, &app.debug.path) {
             (true, Some(p)) => trf!("Input diagnostics on — logging to {}", p.display()),
@@ -82,16 +81,16 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
     if app.typed_move_input(ctx) {
         return; // typing a distance while dragging
     }
-    if sc(Modifiers::COMMAND, Key::O) {
+    if crate::keys::pressed(ctx, "open") {
         app.open_dialog(ctx);
     }
-    if sc(Modifiers::COMMAND | Modifiers::SHIFT, Key::S) {
+    if crate::keys::pressed(ctx, "save_as") {
         app.save_as_dialog(ctx, false);
     }
-    if sc(Modifiers::COMMAND, Key::S) {
+    if crate::keys::pressed(ctx, "save") {
         app.save(ctx);
     }
-    if sc(Modifiers::COMMAND, Key::P) {
+    if crate::keys::pressed(ctx, "print") {
         app.open_print();
     }
     // editing shortcuts belong to the text field while one is focused
@@ -100,13 +99,13 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
     }
     // while sketching, undo / redo step through the sketch first
     let sketching = app.tool == Tool::Sketch;
-    if (sc(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z) || sc(Modifiers::COMMAND, Key::Y)) && !(sketching && app.sketch_redo()) {
+    if crate::keys::pressed(ctx, "redo") && !(sketching && app.sketch_redo()) {
         app.redo();
     }
-    if sc(Modifiers::COMMAND, Key::Z) && !(sketching && app.sketch_undo()) {
+    if crate::keys::pressed(ctx, "undo") && !(sketching && app.sketch_undo()) {
         app.undo();
     }
-    if sc(Modifiers::COMMAND, Key::D) {
+    if crate::keys::pressed(ctx, "duplicate") {
         app.duplicate_selected();
     }
     // Ctrl+C / X / V come as clipboard events, not keys (a paste only when the system
@@ -124,28 +123,28 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
     if paste {
         app.paste(ctx);
     }
-    if sc(Modifiers::COMMAND, Key::N) {
+    if crate::keys::pressed(ctx, "new_plate") {
         app.request_new_plate();
     }
-    if sc(Modifiers::COMMAND, Key::A) {
+    if crate::keys::pressed(ctx, "select_all") {
         app.select_all();
     }
-    if sc(Modifiers::COMMAND | Modifiers::SHIFT, Key::G) {
+    if crate::keys::pressed(ctx, "ungroup") {
         app.ungroup_selected();
     }
-    if sc(Modifiers::COMMAND, Key::G) {
+    if crate::keys::pressed(ctx, "group") {
         app.group_selected();
     }
-    if sc(Modifiers::COMMAND, Key::L) {
+    if crate::keys::pressed(ctx, "lock") {
         app.toggle_lock_selected();
     }
-    if sc(Modifiers::SHIFT, Key::H) {
+    if crate::keys::pressed(ctx, "show_all") {
         app.show_all();
     }
-    if sc(Modifiers::SHIFT, Key::S) {
+    if crate::keys::pressed(ctx, "smooth") {
         app.settings.smooth_shading = !app.settings.smooth_shading;
     }
-    if sc(Modifiers::SHIFT, Key::W) {
+    if crate::keys::pressed(ctx, "wireframe") {
         app.settings.wireframe = !app.settings.wireframe;
     }
     if sketching {
@@ -155,7 +154,7 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
     }
     // single-key shortcuts
     let key = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::NONE, k));
-    if key(Key::Delete) || key(Key::Backspace) {
+    if crate::keys::pressed(ctx, "delete") {
         app.delete_selected();
     }
     if app.placing.is_some() && key(Key::Enter) {
@@ -192,79 +191,82 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
         }
         app.measure.clear();
     }
-    if key(Key::W) {
+    if crate::keys::pressed(ctx, "gizmo_hide") {
+        app.gizmo_kind = GizmoKind::Off;
+    }
+    if crate::keys::pressed(ctx, "gizmo_move") {
         app.gizmo_kind = GizmoKind::Move;
         app.tool = Tool::Select;
     }
-    if key(Key::E) {
+    if crate::keys::pressed(ctx, "gizmo_rotate") {
         app.gizmo_kind = GizmoKind::Rotate;
         app.tool = Tool::Select;
     }
-    if key(Key::R) {
+    if crate::keys::pressed(ctx, "gizmo_scale") {
         app.gizmo_kind = GizmoKind::Scale;
         app.tool = Tool::Select;
     }
     // ? (Shift+/) or F1: every shortcut
-    if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(t) if t == "?"))) || sc(Modifiers::NONE, Key::F1) {
+    if ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(t) if t == "?"))) || crate::keys::pressed(ctx, "help") {
         app.show_shortcuts = !app.show_shortcuts;
     }
-    if key(Key::Q) {
-        app.gizmo_kind = GizmoKind::Off;
-    }
-    if key(Key::M) {
+    if crate::keys::pressed(ctx, "measure") {
         app.tool = if app.tool == Tool::Measure { Tool::Select } else { Tool::Measure };
     }
-    if key(Key::T) {
+    if crate::keys::pressed(ctx, "text") {
         if app.tool == Tool::Text {
             app.tool = Tool::Select;
         } else {
             app.start_text_tool();
         }
     }
-    if key(Key::P) {
+    if crate::keys::pressed(ctx, "paint") {
         app.start_paint_tool();
     }
-    if key(Key::S) {
+    if crate::keys::pressed(ctx, "faces") {
         app.start_faces_tool();
     }
-    if key(Key::B) {
+    if crate::keys::pressed(ctx, "sculpt") {
         app.start_sculpt_tool();
     }
-    if key(Key::K) {
+    if crate::keys::pressed(ctx, "sketch") {
         app.toggle_sketch_tool();
     }
-    if key(Key::A) {
+    if crate::keys::pressed(ctx, "arrange") {
         let g = app.settings.arrange_gap;
         app.auto_arrange(g);
     }
-    if key(Key::H) {
+    if crate::keys::pressed(ctx, "hide") {
         app.hide_selected();
     }
-    if key(Key::I) {
+    if crate::keys::pressed(ctx, "isolate") {
         app.toggle_isolate();
     }
-    if key(Key::X) {
+    if crate::keys::pressed(ctx, "section") {
         app.toggle_section();
     }
-    if key(Key::L) {
+    if crate::keys::pressed(ctx, "lay_flat") {
         app.tool = if app.tool == Tool::LayFlat { Tool::Select } else { Tool::LayFlat };
     }
-    if key(Key::D) {
+    if crate::keys::pressed(ctx, "drop") {
         app.drop_selected();
     }
-    if key(Key::F) {
+    if crate::keys::pressed(ctx, "frame_sel") {
         app.frame_selection();
     }
-    if key(Key::Home) {
+    if crate::keys::pressed(ctx, "frame_all") {
         app.frame_all();
     }
-    if key(Key::O) {
+    if crate::keys::pressed(ctx, "ortho") {
         app.settings.camera.ortho = !app.settings.camera.ortho;
     }
-    for (k, v) in
-        [(Key::Num1, ViewPreset::Front), (Key::Num3, ViewPreset::Right), (Key::Num7, ViewPreset::Top), (Key::Num0, ViewPreset::Iso)]
-    {
-        if key(k) {
+    for (action, v) in [
+        ("view_front", ViewPreset::Front),
+        ("view_right", ViewPreset::Right),
+        ("view_top", ViewPreset::Top),
+        ("view_iso", ViewPreset::Iso),
+    ] {
+        if crate::keys::pressed(ctx, action) {
             app.settings.camera.set_preset(v);
         }
     }
@@ -1708,48 +1710,52 @@ fn dialogs(app: &mut App, ctx: &egui::Context) {
         let mut open = true;
         egui::Window::new(tr("Keyboard & mouse")).id(egui::Id::new("shortcuts_window")).open(&mut open).resizable(false).show(ctx, |ui| {
             egui::Grid::new("keys").num_columns(2).striped(true).show(ui, |ui| {
-                // (indented under the line above, keys, what they do)
-                for (sub, k, d) in [
-                    (false, tr("Left-drag on an object"), tr("Move it (rests on objects under the cursor)")),
-                    (true, tr("+ Alt / + Shift (while moving)"), tr("Move vertically / lock to X or Y")),
-                    (true, tr("+ type 25 Enter (while moving)"), tr("Move exactly 25 mm that way (10,5 = X and Y; Esc cancels)")),
-                    (false, tr("Arrow keys / Page Up, Down"), tr("Nudge the selection one grid step (Shift ×10, Alt ×0.1)")),
-                    (false, tr("Left-drag on empty space"), tr("Orbit (or box select in CAD mouse mode)")),
-                    (false, tr("Shift + left-drag"), tr("Box select, adds to selection (drag right: inside, drag left: touching)")),
-                    (false, tr("Alt + left-drag"), tr("Always orbit")),
-                    (false, tr("Right / middle drag"), tr("Pan")),
-                    (false, tr("Wheel"), tr("Zoom to cursor")),
-                    (false, tr("Click / Shift+click"), tr("Select / add to selection")),
-                    (false, tr("Double-click"), tr("Focus on point")),
-                    (false, "W / E / R / Q", tr("Move / rotate / scale / hide gizmo")),
-                    (false, tr("Ctrl while dragging gizmo"), tr("Toggle snapping")),
-                    (false, "M / L / T", tr("Measure / lay flat / text tools")),
-                    (false, "P / S / B", tr("Paint / select faces / sculpt")),
-                    (false, "K", tr("Sketch: draw shapes, then extrude or revolve them")),
-                    (true, tr("R / C / P / L / V (sketching)"), tr("Rectangle / circle / polygon / outline / select")),
-                    (true, tr("A / H / Enter (sketching)"), tr("Arc segments / make the shape a hole / extrude")),
-                    (false, tr("Alt+click"), tr("Select one part of a group")),
-                    (false, "Ctrl+G / Ctrl+Shift+G", tr("Group / ungroup")),
-                    (false, "H / Shift+H", tr("Hide selected / show all")),
-                    (false, "I", tr("Isolate selection (again: show the rest)")),
-                    (false, "Ctrl+L", tr("Lock / unlock (locked objects can't be clicked or moved)")),
-                    (false, "X", tr("Section view")),
-                    (false, "Enter / Esc", tr("Apply / cancel a preview or an array")),
-                    (false, "D", tr("Drop to plate")),
-                    (false, "F / Home", tr("Frame selection / all")),
-                    (false, "1 / 3 / 7 / 0", tr("Front / right / top / iso view")),
-                    (false, "O", tr("Toggle orthographic")),
-                    (false, "Shift+S / Shift+W", tr("Smooth shading / wireframe")),
-                    (false, "Ctrl+Z / Ctrl+Y", tr("Undo / redo")),
-                    (false, "Ctrl+D, Del", tr("Duplicate, delete")),
-                    (false, "Ctrl+C / Ctrl+X / Ctrl+V", tr("Copy / cut / paste objects (also into another project or a second window)")),
-                    (false, "Ctrl+K / F3", tr("Command palette: search every action")),
-                    (false, "? / F1", tr("This list")),
-                    (false, "Ctrl+P", tr("Print: check the plate, open it in your slicer")),
-                    (false, "Esc", tr("Cancel running operation / leave tool / clear selection")),
-                    (false, tr("In number fields"), "20+5, (10+2)*3, 1in, 2.5cm, 45°, *2, /4, 50%"),
-                ] {
-                    let k = if sub { format!("  {k}") } else { k.to_string() };
+                // (indented under the line above, keys, what they do); key columns follow
+                // keys.json, so editing the bindings also updates this list
+                let kb = |a: &str, f: &str| crate::keys::label(a, f);
+                let rows: Vec<(bool, String, String)> = vec![
+                    (false, tr("Left-drag on an object").into(), tr("Move it (rests on objects under the cursor)").into()),
+                    (true, tr("+ Alt / + Shift (while moving)").into(), tr("Move vertically / lock to X or Y").into()),
+                    (true, tr("+ type 25 Enter (while moving)").into(), tr("Move exactly 25 mm that way (10,5 = X and Y; Esc cancels)").into()),
+                    (false, tr("Arrow keys / Page Up, Down").into(), tr("Nudge the selection one grid step (Shift ×10, Alt ×0.1)").into()),
+                    (false, tr("Left-drag on empty space").into(), tr("Orbit (or box select in CAD mouse mode)").into()),
+                    (false, tr("Shift + left-drag").into(), tr("Box select, adds to selection (drag right: inside, drag left: touching)").into()),
+                    (false, tr("Alt + left-drag").into(), tr("Always orbit").into()),
+                    (false, tr("Right drag").into(), tr("Orbit").into()),
+                    (false, tr("Shift + right-drag / middle-drag").into(), tr("Pan").into()),
+                    (false, tr("Wheel").into(), tr("Zoom to cursor").into()),
+                    (false, tr("Click / Shift+click").into(), tr("Select / add to selection").into()),
+                    (false, tr("Double-click").into(), tr("Focus on point").into()),
+                    (false, format!("{} / {} / {} / {}", kb("gizmo_move", "W"), kb("gizmo_rotate", "Q"), kb("gizmo_scale", "E"), kb("gizmo_hide", "Shift+Q")), tr("Move / rotate / scale / hide gizmo").into()),
+                    (false, tr("Ctrl while dragging gizmo").into(), tr("Toggle snapping").into()),
+                    (false, format!("{} / {} / {}", kb("measure", "Shift+T"), kb("lay_flat", "L"), kb("text", "Ctrl+Shift+Alt+T")), tr("Measure / lay flat / text tools").into()),
+                    (false, format!("{} / {} / {}", kb("paint", "M"), kb("faces", "S"), kb("sculpt", "B")), tr("Paint / select faces / sculpt").into()),
+                    (false, kb("sketch", "K"), tr("Sketch: draw shapes, then extrude or revolve them").into()),
+                    (true, tr("R / C / P / L / V (sketching)").into(), tr("Rectangle / circle / polygon / outline / select").into()),
+                    (true, tr("A / H / Enter (sketching)").into(), tr("Arc segments / make the shape a hole / extrude").into()),
+                    (false, tr("Alt+click").into(), tr("Select one part of a group").into()),
+                    (false, format!("{} / {}", kb("group", "Ctrl+G"), kb("ungroup", "Ctrl+Shift+G")), tr("Group / ungroup").into()),
+                    (false, format!("{} / {}", kb("hide", "Ctrl+Q"), kb("show_all", "Ctrl+Alt+Q")), tr("Hide selected / show all").into()),
+                    (false, kb("isolate", "Alt+Q"), tr("Isolate selection (again: show the rest)").into()),
+                    (false, kb("lock", "Ctrl+L"), tr("Lock / unlock (locked objects can't be clicked or moved)").into()),
+                    (false, kb("section", "Ctrl+Shift+Alt+C"), tr("Section view").into()),
+                    (false, tr("Enter / Esc").into(), tr("Apply / cancel a preview or an array").into()),
+                    (false, kb("drop", "D"), tr("Drop to plate").into()),
+                    (false, format!("{} / {}", kb("frame_sel", "Shift+Z"), kb("frame_all", "Ctrl+Alt+Z")), tr("Frame selection / all").into()),
+                    (false, format!("{} / {} / {} / {}", kb("view_front", "F"), kb("view_right", "J"), kb("view_top", "T"), kb("view_iso", "P")), tr("Front / right / top / iso view").into()),
+                    (false, kb("ortho", "Shift+V"), tr("Toggle orthographic").into()),
+                    (false, format!("{} / {}", kb("smooth", "F4"), kb("wireframe", "F3")), tr("Smooth shading / wireframe").into()),
+                    (false, format!("{} / {}", kb("undo", "Ctrl+Z"), kb("redo", "Ctrl+Shift+Z")), tr("Undo / redo").into()),
+                    (false, format!("{} , {}", kb("duplicate", "Ctrl+D"), kb("delete", "Del")), tr("Duplicate, delete").into()),
+                    (false, "Ctrl+C / Ctrl+X / Ctrl+V".into(), tr("Copy / cut / paste objects (also into another project or a second window)").into()),
+                    (false, kb("palette", "Ctrl+K"), tr("Command palette: search every action").into()),
+                    (false, kb("help", "F1"), tr("This list").into()),
+                    (false, "Ctrl+P".into(), tr("Print: check the plate, open it in your slicer").into()),
+                    (false, "Esc".into(), tr("Cancel running operation / leave tool / clear selection").into()),
+                    (false, tr("In number fields").into(), "20+5, (10+2)*3, 1in, 2.5cm, 45°, *2, /4, 50%".into()),
+                ];
+                for (sub, k, d) in rows {
+                    let k = if sub { format!("  {k}") } else { k };
                     ui.label(RichText::new(k).monospace());
                     ui.label(d);
                     ui.end_row();
