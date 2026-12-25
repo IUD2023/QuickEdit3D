@@ -962,7 +962,6 @@
     "Revolved": "Revolved",
     "Ribs": "Ribs",
     "Right (3)": "Right (3)",
-    "Right / middle drag": "Right / middle drag",
     "Right hand": "Right hand",
     "Right view": "Right view",
     "Ring radius": "Ring radius",
@@ -1478,6 +1477,9 @@
     "ΔX {}  ΔY {} mm  ·  type a distance for an exact move": "ΔX {}  ΔY {} mm  ·  type a distance for an exact move",
     "… {} older": "… {} older",
     "…or click the plate or any face to stand it there (Shift+click to place more).": "…or click the plate or any face to stand it there (Shift+click to place more).",
-    "≈ {} tris": "≈ {} tris"
+    "≈ {} tris": "≈ {} tris",
+    "Right drag": "Right drag",
+    "Shift + right-drag / middle-drag": "Shift + right-drag / middle-drag",
+    "Enter / Esc": "Enter / Esc"
   }
 }

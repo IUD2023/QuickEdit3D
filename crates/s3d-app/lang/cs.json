@@ -962,7 +962,6 @@
     "Revolved": "Rotační těleso",
     "Ribs": "Žebrování",
     "Right (3)": "Zprava (3)",
-    "Right / middle drag": "Tažení pravým / prostředním",
     "Right hand": "Pravotočivý",
     "Right view": "Pohled zprava",
     "Ring radius": "Poloměr prstence",
@@ -1478,6 +1477,9 @@
     "ΔX {}  ΔY {} mm  ·  type a distance for an exact move": "ΔX {}  ΔY {} mm  ·  zadejte vzdálenost pro přesný posun",
     "… {} older": "… starších: {}",
     "…or click the plate or any face to stand it there (Shift+click to place more).": "…nebo klikněte na podložku nebo libovolnou plochu a postavte ho tam (Shift+kliknutím umístíte další).",
-    "≈ {} tris": "≈ {} trojúh."
+    "≈ {} tris": "≈ {} trojúh.",
+    "Right drag": "Tažení pravým tlačítkem",
+    "Shift + right-drag / middle-drag": "Shift + tažení pravým tlačítkem / tažení prostředním",
+    "Enter / Esc": "Enter / Esc"
   }
 }

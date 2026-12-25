@@ -962,7 +962,6 @@
     "Revolved": "Rotationskörper",
     "Ribs": "Rippen",
     "Right (3)": "Rechts (3)",
-    "Right / middle drag": "Ziehen mit rechter / mittlerer Maustaste",
     "Right hand": "Rechtsgängig",
     "Right view": "Ansicht von rechts",
     "Ring radius": "Ringradius",
@@ -1478,6 +1477,9 @@
     "ΔX {}  ΔY {} mm  ·  type a distance for an exact move": "ΔX {}  ΔY {} mm  ·  Abstand eingeben für exaktes Verschieben",
     "… {} older": "… {} ältere",
     "…or click the plate or any face to stand it there (Shift+click to place more).": "…oder die Druckplatte oder eine beliebige Fläche anklicken, um es dort aufzustellen (Shift+Klick für weitere).",
-    "≈ {} tris": "≈ {} Dreiecke"
+    "≈ {} tris": "≈ {} Dreiecke",
+    "Right drag": "Rechts ziehen",
+    "Shift + right-drag / middle-drag": "Shift + rechts ziehen / mittlere Maustaste ziehen",
+    "Enter / Esc": "Enter / Esc"
   }
 }
