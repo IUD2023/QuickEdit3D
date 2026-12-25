@@ -38,8 +38,8 @@ pub const DEFAULTS: &[(&str, &str)] = &[
     ("ungroup", "Ctrl+Shift+G"),
     ("lock", "Ctrl+L"),
     ("show_all", "Ctrl+Alt+Q"),
-    ("smooth", "F4"),
-    ("wireframe", "F3"),
+    ("smooth", "F3"),
+    ("wireframe", "F4"),
     ("delete", "Delete | Backspace"),
     ("gizmo_hide", "Shift+Q"),
     ("gizmo_move", "W"),
@@ -254,21 +254,32 @@ fn same_mods(down: egui::Modifiers, wanted: egui::Modifiers) -> bool {
 /// Matched exactly, unlike `egui`'s `consume_shortcut`, which ignores extra Shift/Alt —
 /// that made the first binding checked win: `Q` (rotate gizmo) swallowed `Alt+Q`
 /// (isolate) and `Ctrl+Z` (undo) swallowed `Ctrl+Alt+Z` (frame all).
+///
+/// `egui-winit` turns Ctrl+C / X / V into `Copy` / `Cut` / `Paste` events instead of key
+/// events, so a binding like `Ctrl+Shift+Alt+C` would never arrive. Those three are
+/// therefore also matched here, against the modifiers that are held at the time.
 pub fn pressed(ctx: &egui::Context, action: &str) -> bool {
     let combos = map().combos(action);
     if combos.is_empty() {
         return false;
     }
     let hit = ctx.input_mut(|i| {
+        let held = i.modifiers;
         let mut hit = false;
         i.events.retain(|e| {
-            if let egui::Event::Key { key, pressed: true, modifiers, .. } = e {
-                if combos.iter().any(|c| c.key == *key && same_mods(*modifiers, c.mods)) {
-                    hit = true;
-                    return false;
-                }
+            let (k, m) = match e {
+                egui::Event::Key { key, pressed: true, modifiers, .. } => (*key, *modifiers),
+                egui::Event::Copy => (egui::Key::C, held),
+                egui::Event::Cut => (egui::Key::X, held),
+                egui::Event::Paste(_) => (egui::Key::V, held),
+                _ => return true,
+            };
+            if combos.iter().any(|c| c.key == k && same_mods(m, c.mods)) {
+                hit = true;
+                false
+            } else {
+                true
             }
-            true
         });
         hit
     });
