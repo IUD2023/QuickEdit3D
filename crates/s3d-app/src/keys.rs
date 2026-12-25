@@ -23,14 +23,14 @@ pub struct KeyMap {
 /// Every action the keyboard can trigger, with its default binding.
 /// Several alternatives are separated by `|`.
 pub const DEFAULTS: &[(&str, &str)] = &[
-    ("palette", "Ctrl+K | Ctrl+Shift+P | Shift+Space"),
+    ("palette", "Shift+Space"),
     ("debug", "F12"),
     ("open", "Ctrl+O"),
     ("save", "Ctrl+S"),
     ("save_as", "Ctrl+Shift+S"),
     ("print", "Ctrl+P"),
     ("undo", "Ctrl+Z"),
-    ("redo", "Ctrl+Shift+Z | Ctrl+Y"),
+    ("redo", "Ctrl+Shift+Z"),
     ("duplicate", "Ctrl+D"),
     ("new_plate", "Ctrl+N"),
     ("select_all", "Ctrl+A"),
@@ -241,15 +241,41 @@ fn map() -> &'static KeyMap {
     MAP.get_or_init(KeyMap::load)
 }
 
+/// Same modifiers? `command` counts as Ctrl on Windows/Linux, and nothing else may be
+/// held: pressing Alt+Q must not match a plain `Q` binding.
+fn same_mods(down: egui::Modifiers, wanted: egui::Modifiers) -> bool {
+    (down.ctrl || down.command) == (wanted.ctrl || wanted.command)
+        && down.shift == wanted.shift
+        && down.alt == wanted.alt
+}
+
 /// True (and consumes the key) when any binding of `action` was pressed this frame.
+///
+/// Matched exactly, unlike `egui`'s `consume_shortcut`, which ignores extra Shift/Alt —
+/// that made the first binding checked win: `Q` (rotate gizmo) swallowed `Alt+Q`
+/// (isolate) and `Ctrl+Z` (undo) swallowed `Ctrl+Alt+Z` (frame all).
 pub fn pressed(ctx: &egui::Context, action: &str) -> bool {
-    for c in map().combos(action) {
-        let hit = ctx.input_mut(|i| i.consume_shortcut(&egui::KeyboardShortcut::new(c.mods, c.key)));
-        if hit {
-            return true;
-        }
+    let combos = map().combos(action);
+    if combos.is_empty() {
+        return false;
     }
-    false
+    let hit = ctx.input_mut(|i| {
+        let mut hit = false;
+        i.events.retain(|e| {
+            if let egui::Event::Key { key, pressed: true, modifiers, .. } = e {
+                if combos.iter().any(|c| c.key == *key && same_mods(*modifiers, c.mods)) {
+                    hit = true;
+                    return false;
+                }
+            }
+            true
+        });
+        hit
+    });
+    if hit {
+        log::info!("keys: {action}");
+    }
+    hit
 }
 
 /// Human-readable binding for the help window: "Shift+F" style.
